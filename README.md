@@ -27,11 +27,11 @@ This project is **3 files**. Keep all 3 in the **same folder**. Do not rename th
 
 | File | What it is |
 |---|---|
-| `rgb-lighting-studio.html` | The app itself. **Open this one.** |
+| `index.html` | The app itself. **Open this one.** |
 | `keyboard-layouts.js` | The shapes of the keyboards (Go60, Glove80, etc.) |
 | `effects-library.js` | The list of lighting effects |
 
-You do not need internet access to run it, except that a few small design fonts load from the internet the first time.
+You do not need internet access to run it. The only things loaded from the internet are the code editor's syntax colors and a design font — if you are offline the app still works, just without those.
 
 ---
 
@@ -40,7 +40,7 @@ You do not need internet access to run it, except that a few small design fonts 
 1. Click the green **Code** button on this GitHub page, then click **Download ZIP**.
 2. Find the ZIP file on your computer (usually in your "Downloads" folder) and unzip it.
 3. Open the unzipped folder.
-4. Double-click the file named **`rgb-lighting-studio.html`**.
+4. Double-click the file named **`index.html`**.
 5. It will open in your web browser (Chrome, Edge, Firefox, or Safari all work).
 
 That's it! No installation. No account. No command line.
@@ -58,15 +58,15 @@ At the top of the page (the toolbar) you will find:
 - **Labels** — show or hide the letter/name printed on each key.
 - **Zoom** — make the picture bigger or smaller.
 - **🌊 Ambient** — a checkbox and a dropdown. This is lighting that moves on its own (like a rainbow or a wave), all the time.
-- **⚡ Reactive** — a checkbox and a dropdown. This is lighting that responds when you **press a real key** on your keyboard.
+- **⚡ Reactive** — a checkbox and a dropdown. This is lighting that responds when you **press a real key** on your keyboard, or **click / tap a key** on the picture (drag across keys to play them like a piano).
 - **💡 AI Prompt Guides** — click this to open instructions you can give to an AI (like Claude or ChatGPT) to write new effects for you. More on this below.
 
 ### Try this first
 
 1. Leave both **🌊 Ambient** and **⚡ Reactive** checked (turned on).
-2. Click once anywhere on the page (so your browser is "listening" to your keyboard).
-3. Press a letter key, like **E**, on your real keyboard.
-4. Watch the matching key on the screen light up and fade.
+2. Press a letter key, like **E**, on your real keyboard — or click / tap a key on the picture.
+3. Watch the matching key on the screen light up and fade.
+4. Type fast: every press makes its own ripple, and they overlap.
 
 You can turn Ambient off to see Reactive alone, or turn Reactive off to see Ambient alone.
 
@@ -92,7 +92,7 @@ You do **not** need to know how to code to *use* this tool. But if you want to *
 3. Copy one of the existing effects, paste it, and give it a new name.
 4. Change the numbers and colors to make it look different.
 5. Save the file.
-6. Refresh the `rgb-lighting-studio.html` page in your browser.
+6. Refresh the `index.html` page in your browser.
 7. Your new effect will now appear automatically in the dropdown menu — you do **not** need to touch the `.html` file at all.
 
 ### Don't want to write the code yourself? Ask an AI.
@@ -111,18 +111,22 @@ This tool has a **built-in prompt** you can copy and give to an AI chat assistan
 ## ❓ Troubleshooting (common problems)
 
 **The screen is black / nothing is moving.**
-Make sure you opened `rgb-lighting-studio.html` with all 3 files still in the same folder, and that you have an internet connection (a few fonts and small helper scripts load from the internet).
+Make sure you opened `index.html` with `keyboard-layouts.js` and `effects-library.js` still in the same folder next to it. (An internet connection is not required.)
 
 **Pressing keys does nothing (Reactive effect).**
-- Click once on the page first. Your browser needs to know the page is "active" before it listens to your keyboard.
 - Make sure the **⚡ Reactive** checkbox is turned on.
-- Make sure your cursor is not inside a text box or a dropdown menu when you press the key.
+- Typing inside the code editor never lights keys (so you can edit in peace). Press **Esc** or click the picture to hand the keyboard back to the lighting.
+- If you changed a dropdown with the *keyboard*, it keeps focus so you can keep using it — press **Esc** when you're done. (After using the mouse the keyboard returns to the lighting automatically.)
+- The key you pressed must exist on the selected board. A Corne has no number row, for example.
+
+**An effect shows a red error box under the code editor.**
+That means the effect's code has a typo or a bug; the message says what. If it's a *syntax error* the last working version keeps running. Fix the code and press **▶ Update Effect**.
 
 **I changed the code and now it's broken.**
 Undo your last change, save the file, and refresh the browser page. If you're not sure what went wrong, you can always re-download a clean copy of the files from this repo.
 
 **Can I use this on my phone or tablet?**
-It works best on a computer. Phones and tablets do not have a physical keyboard to trigger the Reactive effects, so only the Ambient (moving) effects will really work there.
+Yes. The layout stacks on small screens and you can **tap keys on the picture** to trigger Reactive effects (multi-touch works, and dragging a finger across keys plays them in turn). A real keyboard is only needed if you want to type to trigger effects.
 
 ---
 
@@ -137,6 +141,67 @@ These two only work for the **Ambient** layer right now. **Reactive** (key-press
 
 ---
 
+## 🧩 Exporting for RMK (Glove80 / Go60)
+
+The **🧩 RMK** tab writes runtime lighting TOML for the [moergo-config](https://github.com/colonelpanic8/moergo-rmk) workflow. It is enabled for Glove80 and Go60 only (pick one in the toolbar).
+
+- **Scene snapshot** — renders the current **Ambient** effect at a chosen time `t` and writes one `[[lighting.scene]]` cell per LED (`led = N`, `color = "#rrggbb"`) for the layer you pick. It is a still frame: RMK has no baked-LUT or procedural hook. Paste it into `config/glove80.toml` or `config/go60.toml` (they need a `[lighting]` section), then run `just diff` and `just apply`. No firmware flash.
+- **PaletteFX settings** — picks the closest compiled PaletteFX effect for the current Reactive (or Ambient) preset and writes `[lighting.effects]` plus parameters. Only some presets have a match; the output says how close it is. Effect and parameter names are checked by the keyboard when you run `just diff`.
+
+**RMK-named effects in the dropdowns:** 🌧️ RMK Rain (Ambient) and ✚ RMK Crosshair, ☄️ RMK Comet, 🍂 RMK Keyfall (Reactive). Their sliders use the PaletteFX parameter names and defaults from moergo-config, so the PaletteFX export writes your slider values straight into `[lighting.effects.params.*]`. The visuals are approximations built from the parameter names and the config comments, not a port of the firmware code, so they may not match the keyboard exactly. Ripple, Shockwave, Vortex and Reactive have no look-alike yet.
+
+The LED table (`RMK_LEDS` in `keyboard-layouts.js`) maps each key in `GEO` order to its matrix position and RMK LED id. It was generated from the firmware TOMLs in moergo-config.
+
+---
+
 ## 🙋 Questions or ideas?
 
 Open an [Issue](../../issues) on this repository, or start a [Discussion](../../discussions) if this repo has that feature enabled.
+
+---
+
+## ⚡ How Reactive effects work (for people writing effects)
+
+Each key on the screen asks your effect code, every frame: *"what colour should I be?"* For Reactive effects the code also receives a `reactive` object describing a key press:
+
+| Field | Meaning |
+|---|---|
+| `reactive.nearest.dist` | How far this key is from the pressed key. `1.0` = the whole width of the keyboard. Distances are true circles. |
+| `reactive.nearest.age` | Seconds since the press. |
+| `reactive.nearest.dx`, `.dy` | Which direction this key is from the pressed key (for wind, trails, spikes…). |
+| `reactive.nearest.down` | `true` while the pressed key is still held. |
+| `reactive.nearest.releaseAge` | Seconds since release (`null` while held) — use it to fade out *after* you let go. |
+| `reactive.held` | `true` if *this* key is held right now. |
+| `reactive.unit` | The size of one key, in `dist` units. Handy for "2 keys wide" style settings: `2 * reactive.unit`. |
+
+**Many presses at once.** By default the engine runs your code once for *every* active press and layers the results, newest on top. So you only write the effect for a single press and fast typing automatically gives overlapping ripples.
+
+Two optional comment lines at the top of an effect change how it's run:
+
+- `// MODE: combined` — run the code once and get *all* presses in `reactive.presses` (needed for chords or lightning *between* keys). Code that reads `reactive.presses` is treated as `combined` automatically.
+- `// MAX_AGE: 6` — remember presses for 6 seconds. Normally this is worked out from your `duration`-style sliders, so you rarely need it.
+
+---
+
+## 🔧 What changed in this version
+
+**Reactive engine**
+- Overlapping presses all show now (before, each key only ever drew the single *nearest* press, so fast typing looked patchy).
+- Ripples are true circles (distances used to be stretched by the keyboard's aspect ratio) and are measured from each key's *centre*, including rotated thumb keys.
+- Click / tap / drag on the picture to press keys; works with multi-touch.
+- Choosing a preset with the mouse no longer steals the keyboard.
+- Held keys can no longer get stuck (window blur, tab switch, macOS ⌘-combos).
+- Presses are remembered as long as the effect needs (long `duration` sliders used to be cut off at 4 s).
+- *Pulse & Hold* now fades after you **release** the key; *Chain Lightning* draws one bolt through your latest presses.
+
+**Colour + rendering**
+- Fixed a colour-parsing bug where very small opacities (like `1.2e-7`) were read as fully opaque, causing random bright flashes; negative or >360° hues now wrap correctly; named colours work.
+- Effects are layered like real LEDs: background → ambient → reactive, each properly blended.
+- Crisp rendering on HiDPI/retina screens.
+
+**Quality of life / best practices**
+- A red error box (and ⚠️ on the tab) explains typos in effect code instead of silently showing nothing.
+- `Tab` is no longer swallowed, so the toolbar is reachable with the keyboard; visible focus outlines; labels for screen readers.
+- Starts with Ambient off if your system asks for reduced motion.
+- Works (without syntax colours) even if the code-highlighting CDN can't load.
+- Small-screen layout.

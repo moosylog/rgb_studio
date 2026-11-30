@@ -10,7 +10,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-c.min.js"></script>
 
     <script>
-        Prism.languages.insertBefore('javascript', 'comment', {
+        if (window.Prism) Prism.languages.insertBefore('javascript', 'comment', {
             'config-block': {
                 pattern: /\/\*CONFIG[\s\S]*?CONFIG\*\//,
                 inside: {
@@ -51,6 +51,7 @@
         select, button, input[type="number"] { padding: 8px 12px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-family: inherit; font-weight: bold; cursor: pointer; transition: 0.2s; }
         input[type="number"] { font-weight: normal; cursor: text; padding: 6px; width: 45px; }
         select:focus, button:focus, input:focus { border-color: var(--accent); outline: none; }
+        button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         button:hover { background: var(--surface-hover); }
         select optgroup { background: var(--surface); color: #888; font-style: normal; font-weight: bold; }
         select option { color: var(--text); font-weight: normal; }
@@ -154,6 +155,25 @@
         .token.property { color: var(--syn-keyword); }
         .token.important { color: var(--syn-important); font-weight: bold; font-style: normal;}
 
+
+        /* --- Reactive input + effect errors --- */
+        #kbCanvas { touch-action: none; cursor: pointer; }
+        .shader-error { flex: none; background: rgba(255, 60, 80, 0.12); border-top: 2px solid #ff3c50; color: #ff6b7d; font: 12px/1.4 'JetBrains Mono', monospace; padding: 8px 12px; white-space: pre-wrap; max-height: 25%; overflow: auto; }
+        .shader-error[hidden] { display: none; }
+        .capture-hint { transition: opacity 0.6s; }
+        .capture-hint.hide { opacity: 0; }
+
+        /* --- Small screens: stack preview over editor (tap keys on the preview) --- */
+        @media (max-width: 820px) {
+            body { height: 100dvh; }
+            .toolbar { padding: 10px; gap: 8px; flex-wrap: nowrap; overflow-x: auto; }
+            .toolbar > * { flex: none; }
+            .capture-hint { font-size: 10px; white-space: nowrap; bottom: 6px; }
+            .main-workspace { flex-direction: column; }
+            .resizer { display: none; }
+            .visualizer-panel { padding: 10px; min-width: 0; min-height: 200px; flex: 1 1 45%; }
+            .editor-panel { width: 100% !important; min-width: 0; flex: 1 1 55%; min-height: 0; border-top: 1px solid var(--border); }
+        }
     </style>
 </head>
 <body>
@@ -162,7 +182,7 @@
         <button onclick="toggleTheme()">🌗 Theme</button>
         <span style="color: var(--border);">|</span>
 
-        <select id="hwSelect" onchange="switchLayout()">
+        <select id="hwSelect" aria-label="Keyboard layout" onchange="switchLayout()">
             <option value="go60" selected>Go60</option>
             <option value="ansi60">ANSI 60%</option>
             <option value="corne">Corne</option>
@@ -188,7 +208,7 @@
                 <input type="checkbox" id="ambientToggle" checked onchange="toggleChannel('ambient')"> 🌊 Ambient
             </label>
             <!-- Options are generated at load time from AMBIENT_PRESETS in effects-library.js — see populatePresetSelect(). -->
-            <select id="ambientPresetSelect" onchange="loadPreset('ambient')"></select>
+            <select id="ambientPresetSelect" aria-label="Ambient effect" onchange="loadPreset('ambient')"></select>
         </div>
 
         <div class="channel-group reactive-group">
@@ -196,7 +216,7 @@
                 <input type="checkbox" id="reactiveToggle" checked onchange="toggleChannel('reactive')"> ⚡ Reactive
             </label>
             <!-- Options are generated at load time from REACTIVE_PRESETS in effects-library.js — see populatePresetSelect(). -->
-            <select id="reactivePresetSelect" onchange="loadPreset('reactive')"></select>
+            <select id="reactivePresetSelect" aria-label="Reactive effect" onchange="loadPreset('reactive')"></select>
         </div>
 
         <span style="color: var(--border);">|</span>
@@ -253,15 +273,20 @@ You write the logic for a single keycap, called every frame. You have access to:
 2. `t` (Continuous time in seconds)
 3. `params` (Object containing GUI variables)
 4. `fmod(a,b)` (Use this instead of the % operator for floats)
-5. `reactive` — info about recent key presses, shaped like this:
-   - `reactive.held` — true if THIS exact key is currently being physically held down
-   - `reactive.count` — number of currently active (not-yet-decayed) presses
-   - `reactive.nearest` — closest active press to this key, or null if none:
-       { dist, age, dx, dy }
-       - dist: distance (same 0–1 scale as nx/ny) from this key to the pressed key
+5. `reactive` — info about recent key presses (keyboard, mouse or touch), shaped like this:
+   - `reactive.held` — true if THIS exact key is currently held down
+   - `reactive.unit` — the size of ONE key in `dist` units (use it for key-sized thresholds, e.g. `params.thickness * reactive.unit`)
+   - `reactive.nearest` — one active press, relative to this key, or null:
+       { dist, age, dx, dy, down, releaseAge }
+       - dist: distance from this key to the pressed key. dist, dx and dy share ONE scale (1.0 = the keyboard's full width), so rings are true circles
        - age: seconds since that key was pressed (0 = just now, grows every frame)
        - dx, dy: signed offset (this key minus the pressed key), for directional effects
-   - `reactive.presses` — ALL active presses in the same shape as `reactive.nearest`, sorted nearest-first (use this to support chords / multiple simultaneous keys)
+       - down: true while the pressed key is still held
+       - releaseAge: seconds since it was released, or null while still held (use this to fade out AFTER release)
+   - `reactive.presses` / `reactive.count` — only needed for CHORD effects (see below)
+
+HOW IT RUNS: by default the engine calls your function once per active press and layers the results (newest on top), so fast typing gives overlapping ripples with no extra work. Write your code as if there were exactly ONE press and use `reactive.nearest`.
+For an effect that needs ALL presses at once (lightning between keys, a chord splash), make the first line `// MODE: combined` and read `reactive.presses` (sorted nearest-first).
 
 ### 🎛️ GUI PARAMETERS (MANDATORY)
 Same as ambient — a `/*CONFIG ... CONFIG*/` JSON block at the very top exposing "slider", "color", or "select" controls.
@@ -270,7 +295,8 @@ Same as ambient — a `/*CONFIG ... CONFIG*/` JSON block at the very top exposin
 - Write pure JavaScript. No external libraries.
 - DO NOT use the `**` operator. Use `Math.pow(base, exp)`.
 - DO NOT use the `%` operator. Use `fmod(a, b)`.
-- Always guard against `reactive.nearest` being null (or `reactive.count` being 0) before using it, and return 'transparent' when there's nothing to show — this lets the layer underneath (Ambient, or the dark background) show through.
+- Always guard against `reactive.nearest` being null before using it, and return 'transparent' when there's nothing to show — this lets the layer underneath (Ambient, or the dark background) show through.
+- If the effect can outlive your `duration`-style sliders, add a line like `// MAX_AGE: 6` (seconds) so the engine remembers presses long enough.
 - Use `age` to fade the effect out over a duration you expose as a `params` slider (e.g. `params.duration`).
 - End your code by returning a valid CSS color string, or 'transparent'.
 - Helper functions can be defined at the bottom.
@@ -283,8 +309,8 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
     <div class="main-workspace">
         <div class="visualizer-panel">
             <div class="canvas-container" id="canvasWrapper">
-                <canvas id="kbCanvas"></canvas>
-                <div class="capture-hint">⌨️ Type on your keyboard to trigger Reactive effects</div>
+                <canvas id="kbCanvas" role="img" aria-label="Interactive keyboard preview. Click or tap keys, or type on your keyboard, to trigger reactive lighting."></canvas>
+                <div class="capture-hint">⌨️ Type, click or tap keys to trigger Reactive effects</div>
             </div>
         </div>
 
@@ -296,6 +322,7 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                 <button class="tab-btn" onclick="switchTab('code')" id="tab-code">💻 Code Editor</button>
                 <button class="tab-btn" onclick="switchTab('zmk')" id="tab-zmk">⚙️ ZMK Procedural</button>
                 <button class="tab-btn" style="color:#ff00aa" onclick="switchTab('moergo')" id="tab-moergo">🔥 Baked LUT (.dtsi)</button>
+                <button class="tab-btn" style="color:#00c8a0" onclick="switchTab('rmk')" id="tab-rmk">🧩 RMK</button>
             </div>
 
             <div class="tab-content active" id="content-visual">
@@ -321,6 +348,8 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                     <textarea id="shaderCode-reactive" spellcheck="false" oninput="syncEditor('reactive')" onscroll="syncScroll('reactive')"></textarea>
                     <pre id="shaderPre-reactive" aria-hidden="true"><code id="shaderHighlight-reactive" class="language-javascript"></code></pre>
                 </div>
+                <div class="shader-error" id="shaderError-ambient" role="alert" hidden></div>
+                <div class="shader-error" id="shaderError-reactive" role="alert" hidden></div>
             </div>
 
             <div class="tab-content" id="content-zmk">
@@ -359,6 +388,37 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
 // The engine will render the frames and place the hexadecimal arrays here.
                     </textarea>
                     <pre id="moergoPre" aria-hidden="true"><code id="moergoHighlight" class="language-c"></code></pre>
+                </div>
+            </div>
+
+            <div class="tab-content" id="content-rmk">
+                <div class="info-box" style="border-left: 4px solid #00c8a0;">
+                    <strong>🧩 RMK (moergo-config):</strong> runtime lighting for <b>Glove80</b> and <b>Go60</b>. Paste into <code>config/glove80.toml</code> or <code>config/go60.toml</code> (it needs a <code>[lighting]</code> section), then <code>just diff</code> and <code>just apply</code>. No firmware flash. RMK has no LUT or C hook, so animation stays in PaletteFX.
+                </div>
+                <div class="code-header">
+                    <div class="bake-settings">
+                        Layer: <input type="number" id="rmk-layer" value="0" min="0" max="31" oninput="rmkGenerate()">
+                        t (s): <input type="number" id="rmk-t" value="0" min="0" step="0.1" oninput="rmkGenerate()">
+                        <label class="toggle-label"><input type="checkbox" id="rmk-skip" checked onchange="rmkGenerate()"> skip dark</label>
+                        <select id="rmk-fmt" aria-label="Scene format" onchange="rmkGenerate()"><option value="tables">[[tables]]</option><option value="inline">inline</option></select>
+                    </div>
+                    <button class="btn-accent" onclick="copyCode('rmkSceneCode', this)">📋 Copy Scene</button>
+                </div>
+                <div class="code-wrapper">
+                    <textarea id="rmkSceneCode" spellcheck="false" readonly onscroll="syncSimpleScroll('rmkSceneCode', 'rmkScenePre')"></textarea>
+                    <pre id="rmkScenePre" aria-hidden="true"><code id="rmkSceneHighlight" class="language-none"></code></pre>
+                </div>
+                <div class="code-header" style="border-top: 1px solid var(--border);">
+                    <div class="bake-settings">
+                        FX: <select id="rmk-fx" aria-label="PaletteFX effect" onchange="rmkGenerate()"></select>
+                        Palette: <input type="text" id="rmk-palette" value="Polarized" style="width:90px" oninput="rmkGenerate()">
+                        Speed: <input type="number" id="rmk-speed" value="32" min="0" max="255" oninput="rmkGenerate()">
+                    </div>
+                    <button class="btn-accent" onclick="copyCode('rmkFxCode', this)">📋 Copy FX</button>
+                </div>
+                <div class="code-wrapper">
+                    <textarea id="rmkFxCode" spellcheck="false" readonly onscroll="syncSimpleScroll('rmkFxCode', 'rmkFxPre')"></textarea>
+                    <pre id="rmkFxPre" aria-hidden="true"><code id="rmkFxHighlight" class="language-none"></code></pre>
                 </div>
             </div>
 
@@ -465,41 +525,86 @@ function copyPrompt(id, btn) {
     setTimeout(() => btn.innerText = original, 2000);
 }
 
+// --- Color helpers -----------------------------------------------------
+// Robust CSS color parser -> [r, g, b, a] (r/g/b 0-255, a 0-1).
+// Handles: #rgb #rgba #rrggbb #rrggbbaa, rgb()/rgba() (comma or space/slash
+// syntax), hsl()/hsla() with negative or >360 hues, scientific-notation
+// numbers (JS prints tiny alphas like 1.2e-7), and named colors.
+const NUM_RE = /[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g;
+const namedColorCache = new Map();
+let namedColorCtx = null;
+const clamp = (v, lo, hi) => v < lo ? lo : (v > hi ? hi : v);
+
 function parseCSSColor(str) {
-    if(!str || str==='transparent') return [0,0,0,0];
-    if(str==='white') return [255,255,255,1];
-    if(str.startsWith('rgb')) {
-        let m = str.match(/[\d.]+/g); return [parseFloat(m[0]), parseFloat(m[1]), parseFloat(m[2]), m.length>3 ? parseFloat(m[3]) : 1];
+    if (!str || str === 'transparent') return [0, 0, 0, 0];
+    if (typeof str !== 'string') return [0, 0, 0, 0];
+    str = str.trim();
+    const c0 = str.charCodeAt(0);
+
+    if (c0 === 35) { // '#'
+        let hex = str.slice(1);
+        if (hex.length === 3 || hex.length === 4) hex = hex.split('').map(c => c + c).join('');
+        if (!/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(hex)) return [0, 0, 0, 0];
+        const n = parseInt(hex.slice(0, 6), 16);
+        const a = hex.length === 8 ? parseInt(hex.slice(6), 16) / 255 : 1;
+        return [n >> 16, (n >> 8) & 255, n & 255, a];
     }
-    if(str.startsWith('hsl')) {
-        let m = str.match(/[\d.]+/g);
-        let h=parseFloat(m[0]), s=parseFloat(m[1])/100, l=parseFloat(m[2])/100, a=m.length>3?parseFloat(m[3]):1;
-        let c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs((h/60)%2-1)), m_=l-c/2;
-        let r=0,g=0,b=0;
-        if(h<60){r=c;g=x;}else if(h<120){r=x;g=c;}else if(h<180){g=c;b=x;}else if(h<240){g=x;b=c;}else if(h<300){r=x;b=c;}else{r=c;b=x;}
-        return [(r+m_)*255, (g+m_)*255, (b+m_)*255, a];
+
+    const lower = str.slice(0, 4).toLowerCase();
+    const isRGB = lower.startsWith('rgb');
+    const isHSL = lower.startsWith('hsl');
+    if (isRGB || isHSL) {
+        // Modern syntax puts alpha after a slash, and may use percentages: "rgb(0 0 0 / 50%)"
+        let body = str, alpha = 1;
+        const slash = str.indexOf('/');
+        if (slash >= 0) {
+            body = str.slice(0, slash);
+            const aStr = str.slice(slash + 1);
+            alpha = parseFloat(aStr) / (aStr.indexOf('%') >= 0 ? 100 : 1);
+        }
+        const nums = (body.match(NUM_RE) || []).map(Number);
+        if (slash < 0 && nums.length > 3) alpha = nums[3];
+        if (nums.length < 3 || nums.slice(0, 3).some(isNaN) || isNaN(alpha)) return [0, 0, 0, 0];
+        alpha = clamp(alpha, 0, 1);
+
+        if (isRGB) return [clamp(nums[0], 0, 255), clamp(nums[1], 0, 255), clamp(nums[2], 0, 255), alpha];
+
+        const h = ((nums[0] % 360) + 360) % 360;
+        const s = clamp(nums[1], 0, 100) / 100, l = clamp(nums[2], 0, 100) / 100;
+        const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+        let r = 0, g = 0, b = 0;
+        if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; }
+        else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+        return [(r + m) * 255, (g + m) * 255, (b + m) * 255, alpha];
     }
-    if(str.startsWith('#')) {
-        let hex = str.replace('#',''); if(hex.length === 3) hex = hex.split('').map(c=>c+c).join('');
-        let num = parseInt(hex, 16); return [num>>16, (num>>8)&255, num&255, 1];
+
+    // Named colors ("white", "orange", "rebeccapurple"...): let the browser resolve them once.
+    let hit = namedColorCache.get(str);
+    if (!hit) {
+        if (!namedColorCtx) namedColorCtx = document.createElement('canvas').getContext('2d');
+        namedColorCtx.fillStyle = '#000';
+        namedColorCtx.fillStyle = str;
+        hit = parseCSSColor(namedColorCtx.fillStyle); // always '#rrggbb' or 'rgba(...)' here
+        namedColorCache.set(str, hit);
     }
-    if(str.startsWith('rgba')) {
-        let m = str.match(/[\d.]+/g); return [parseFloat(m[0]), parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])];
-    }
-    return [0,0,0,1];
+    return hit;
 }
 
-// Standard alpha-composite: top color over bottom color (bottom defaults to opaque black)
+// Standard "over" alpha composite on numeric colors: top over bottom.
+function over(top, bot) {
+    const a = top[3];
+    if (a <= 0.001) return bot;
+    if (a >= 0.999) return [top[0], top[1], top[2], 1];
+    const ba = bot[3], oa = a + ba * (1 - a);
+    if (oa <= 0.001) return [0, 0, 0, 0];
+    const k = ba * (1 - a);
+    return [(top[0] * a + bot[0] * k) / oa, (top[1] * a + bot[1] * k) / oa, (top[2] * a + bot[2] * k) / oa, oa];
+}
+
+// String-in / string-out version, kept for compatibility.
 function blendColors(topStr, bottomStr) {
-    const top = parseCSSColor(topStr);
-    if (top[3] >= 0.999) return `rgb(${top[0]}, ${top[1]}, ${top[2]})`;
-    const bottom = bottomStr ? parseCSSColor(bottomStr) : [0, 0, 0, 1];
-    const outA = top[3] + bottom[3] * (1 - top[3]);
-    if (outA <= 0.001) return 'rgba(0,0,0,0)';
-    const r = (top[0]*top[3] + bottom[0]*bottom[3]*(1-top[3])) / outA;
-    const g = (top[1]*top[3] + bottom[1]*bottom[3]*(1-top[3])) / outA;
-    const b = (top[2]*top[3] + bottom[2]*bottom[3]*(1-top[3])) / outA;
-    return `rgba(${r}, ${g}, ${b}, ${outA})`;
+    const c = over(parseCSSColor(topStr), bottomStr ? parseCSSColor(bottomStr) : [0, 0, 0, 1]);
+    return `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${c[3]})`;
 }
 
 function liveUpdateFromCode(channelName) {
@@ -543,13 +648,13 @@ const channels = {
         presets: AMBIENT_PRESETS,
         editorEl: null, highlightId: 'shaderHighlight-ambient', preId: 'shaderPre-ambient',
         guiPanelId: 'guiPanelAmbient', presetSelectId: 'ambientPresetSelect',
-        params: {}, shaderFn: null, enabled: true
+        params: {}, shaderFn: null, enabled: true, errorMsg: null
     },
     reactive: {
         presets: REACTIVE_PRESETS,
         editorEl: null, highlightId: 'shaderHighlight-reactive', preId: 'shaderPre-reactive',
         guiPanelId: 'guiPanelReactive', presetSelectId: 'reactivePresetSelect',
-        params: {}, shaderFn: null, enabled: true
+        params: {}, shaderFn: null, enabled: true, errorMsg: null, mode: 'perPress', maxAgeHint: null
     }
 };
 let currentCodeMode = 'ambient';
@@ -565,9 +670,13 @@ let zoomFactor = 1.0;
 let showLabels = true;
 
 // Reactive input tracking
-const REACTIVE_MAX_AGE = 4.0; // seconds an old press stays in memory (cleanup only — presets fade sooner via their own `duration` param)
-let activePresses = [];       // { nx, ny, time }
-let heldKeyIndices = new Set();
+const REACTIVE_DEFAULT_MAX_AGE = 4.0;  // seconds a press is remembered when the effect doesn't say otherwise
+const REACTIVE_ABS_MAX_AGE = 20.0;     // hard ceiling so a typo'd slider can't keep thousands of presses alive
+const REACTIVE_MAX_PRESSES = 64;       // oldest presses are dropped beyond this (keeps frame time bounded)
+let activePresses = [];                // { idx, cx, cy, nx, ny, time, releaseTime|null }  (times in seconds)
+const heldSources = new Map();         // keyIndex -> Set of source ids ('k:KeyA' keyboard, 'p:3' pointer)
+let labelIndex = new Map();            // key label -> [indices] for the active layout
+const view = { w: 800, h: 400, dpr: 1, U: 1, offsetX: 0, offsetY: 0 };  // updated by resize + every frame
 
 // --- Preset dropdown population (reads straight from effects-library.js —
 // add a new key to AMBIENT_PRESETS / REACTIVE_PRESETS and it just appears
@@ -600,15 +709,30 @@ function init() {
     populatePresetSelect('ambientPresetSelect', AMBIENT_PRESETS);
     populatePresetSelect('reactivePresetSelect', REACTIVE_PRESETS);
 
-    window.addEventListener('resize', () => {
-        canvas.width = document.getElementById("canvasWrapper").clientWidth || 800;
-        canvas.height = document.getElementById("canvasWrapper").clientHeight || 400;
-    });
-    window.dispatchEvent(new Event('resize'));
+    // Size the canvas in CSS px but back it with device pixels, so it stays crisp on HiDPI screens.
+    const wrapper = document.getElementById('canvasWrapper');
+    const resizeCanvas = () => {
+        view.w = wrapper.clientWidth || 800;
+        view.h = wrapper.clientHeight || 400;
+        view.dpr = Math.min(window.devicePixelRatio || 1, 3);
+        canvas.width = Math.round(view.w * view.dpr);
+        canvas.height = Math.round(view.h * view.dpr);
+        canvas.style.width = view.w + 'px';
+        canvas.style.height = view.h + 'px';
+    };
+    if (window.ResizeObserver) new ResizeObserver(resizeCanvas).observe(wrapper);
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Respect the OS "reduce motion" setting: start with the always-moving Ambient layer off.
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.getElementById('ambientToggle').checked = false;
+        channels.ambient.enabled = false;
+    }
     switchLayout();
     loadPreset('ambient');
     loadPreset('reactive');
-    attachKeyListeners();
+    attachInputListeners();
     requestAnimationFrame(draw);
 }
 
@@ -621,7 +745,7 @@ function toggleGuide() { document.getElementById('guideDrawer').classList.toggle
 function toggleChannel(name) { channels[name].enabled = document.getElementById(name + 'Toggle').checked; }
 
 function switchTab(tab) {
-    ['visual','code','zmk','moergo'].forEach(t => {
+    ['visual','code','zmk','moergo','rmk'].forEach(t => {
         document.getElementById('tab-' + t).classList.remove('active');
         document.getElementById('content-' + t).classList.remove('active');
     });
@@ -631,6 +755,7 @@ function switchTab(tab) {
     if (tab === 'code') syncEditor(currentCodeMode);
     if (tab === 'zmk') syncSimpleEditor('zmkCodeCode', 'zmkHighlight');
     if (tab === 'moergo') syncSimpleEditor('moergoCodeCode', 'moergoHighlight');
+    if (tab === 'rmk') rmkGenerate();
 }
 
 function switchCodeMode(mode) {
@@ -639,6 +764,7 @@ function switchCodeMode(mode) {
     document.getElementById('codeModeBtn-reactive').classList.toggle('active', mode === 'reactive');
     document.getElementById('codeWrapper-ambient').style.display = mode === 'ambient' ? 'block' : 'none';
     document.getElementById('codeWrapper-reactive').style.display = mode === 'reactive' ? 'block' : 'none';
+    refreshErrorUI();
     syncEditor(mode);
 }
 
@@ -657,17 +783,31 @@ function switchLayout() {
     layoutBounds = { minX, maxX, minY, maxY, width: maxX - minX, height: maxY - minY };
     resetZoom();
 
+    // Where each key's CENTRE really is (accounting for per-key rotation about its pivot) —
+    // reactive effects measure distance from here, not from the top-left corner.
+    labelIndex = new Map();
+    activeLayout.forEach((k, i) => {
+        let cx = k.x + (k.w || 1) / 2, cy = k.y + (k.h || 1) / 2;
+        if (k.r !== undefined) {
+            const th = k.r * Math.PI / 180, vx = cx - k.rx, vy = cy - k.ry;
+            cx = k.rx + vx * Math.cos(th) - vy * Math.sin(th);
+            cy = k.ry + vx * Math.sin(th) + vy * Math.cos(th);
+        }
+        k.cx = cx; k.cy = cy;
+        if (k.label) { if (!labelIndex.has(k.label)) labelIndex.set(k.label, []); labelIndex.get(k.label).push(i); }
+    });
+
     // Positions are no longer valid for the old layout — drop any in-flight presses.
     activePresses = [];
-    heldKeyIndices.clear();
+    heldSources.clear();
 }
 
-// --- 3. Physical Key Capture (drives the Reactive channel) ---
+// --- 3. Physical Key + Pointer Capture (drives the Reactive channel) ---
 // Maps a KeyboardEvent.code (physical location, layout-independent) to the
 // label strings used in LAYOUTS, so a press lights up the matching keycap.
 function codeToLabels(code) {
     const map = {
-        'Escape': ['Esc'], 'Tab': ['Tab'], 'CapsLock': ['Caps'], 'Enter': ['Enter'],
+        'Escape': ['Esc'], 'Tab': ['Tab'], 'CapsLock': ['Caps'], 'Enter': ['Enter'], 'NumpadEnter': ['Enter'],
         'Space': ['Space'], 'Backspace': ['Backsp'], 'Delete': ['Delete'],
         'ShiftLeft': ['LShift'], 'ShiftRight': ['RShift'],
         'ControlLeft': ['LCtrl'], 'ControlRight': ['RCtrl'],
@@ -677,7 +817,7 @@ function codeToLabels(code) {
         'ArrowUp': ['Up'], 'ArrowDown': ['Down'], 'ArrowLeft': ['Left'], 'ArrowRight': ['Right'],
         'Home': ['Home'], 'End': ['End'], 'PageUp': ['PgUp'], 'PageDown': ['PgDn'],
         'Minus': ['-'], 'Equal': ['='], 'BracketLeft': ['['], 'BracketRight': [']'],
-        'Backslash': ['\\'], 'Semicolon': [';'], 'Quote': ['\''],
+        'Backslash': ['\\'], 'IntlBackslash': ['\\'], 'Semicolon': [';'], 'Quote': ['\''],
         'Comma': [','], 'Period': ['.'], 'Slash': ['/'], 'Backquote': ['`']
     };
     if (map[code]) return map[code];
@@ -687,116 +827,252 @@ function codeToLabels(code) {
     return [];
 }
 
-// Keys where we suppress the browser's default (page scroll / focus change)
-// so the emulator can "eat" them like a real keyboard would.
-const PREVENT_DEFAULT_LABELS = new Set(['Tab', 'Space', 'Up', 'Down', 'Left', 'Right', 'PgUp', 'PgDn', 'Home', 'End', 'Backsp']);
+// Keys whose default action would scroll the page. Tab is deliberately NOT here:
+// swallowing it would make the toolbar unreachable for keyboard-only users.
+const SCROLL_KEY_CODES = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
 
 function findKeyIndices(labels) {
-    const idxs = [];
-    activeLayout.forEach((k, i) => { if (labels.includes(k.label)) idxs.push(i); });
-    return idxs;
+    const out = [];
+    for (const l of labels) { const hit = labelIndex.get(l); if (hit) out.push(...hit); }
+    return out;
 }
 
-function isTypingTarget() {
-    const tag = document.activeElement && document.activeElement.tagName;
-    return tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT';
+// True when a form control owns the keyboard (so typing in the code editor
+// doesn't light keys). Pointer interactions blur controls automatically (see
+// attachInputListeners), so after you pick a preset the keyboard goes straight
+// back to the lighting. Press Esc to hand focus back manually.
+function controlHasFocus() {
+    const el = document.activeElement;
+    if (!el || el === document.body || el === document.documentElement) return false;
+    if (el.isContentEditable) return true;
+    return ['TEXTAREA', 'SELECT', 'INPUT', 'BUTTON', 'SUMMARY', 'A'].includes(el.tagName);
 }
 
-function attachKeyListeners() {
-    document.addEventListener('keydown', (e) => {
-        if (isTypingTarget()) return;
-        const labels = codeToLabels(e.code);
-        if (!labels.length) return;
-        const idxs = findKeyIndices(labels);
-        if (!idxs.length) return;
-
-        if (PREVENT_DEFAULT_LABELS.has(labels[0]) || labels.some(l => PREVENT_DEFAULT_LABELS.has(l))) e.preventDefault();
-        if (e.repeat) return;
-
-        const now = performance.now() / 1000;
-        idxs.forEach(i => {
-            heldKeyIndices.add(i);
-            const k = activeLayout[i];
-            const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
-            const ny = (k.y - layoutBounds.minY) / layoutBounds.height;
-            activePresses.push({ nx, ny, time: now });
-        });
+// One "source" (a physical key, or a finger/mouse) pressing one key. Sources are
+// tracked per key so a keyboard press and a mouse press on the same key don't
+// release each other.
+let hintDismissed = false;
+function pressKey(idx, src, timeStampMs) {
+    const k = activeLayout[idx];
+    if (!k || k.isRound) return;
+    if (!hintDismissed) { hintDismissed = true; const h = document.querySelector('.capture-hint'); if (h) h.classList.add('hide'); }
+    let set = heldSources.get(idx);
+    if (!set) heldSources.set(idx, set = new Set());
+    if (set.has(src)) return;
+    set.add(src);
+    activePresses.push({
+        idx, cx: k.cx, cy: k.cy,
+        nx: (k.x - layoutBounds.minX) / layoutBounds.width,
+        ny: (k.y - layoutBounds.minY) / layoutBounds.height,
+        time: timeStampMs / 1000, releaseTime: null
     });
-
-    document.addEventListener('keyup', (e) => {
-        if (isTypingTarget()) return;
-        const labels = codeToLabels(e.code);
-        if (!labels.length) return;
-        const idxs = findKeyIndices(labels);
-        idxs.forEach(i => heldKeyIndices.delete(i));
-    });
-
-    // If the window loses focus mid-press, don't leave keys stuck "held".
-    window.addEventListener('blur', () => heldKeyIndices.clear());
+    if (activePresses.length > REACTIVE_MAX_PRESSES) activePresses.splice(0, activePresses.length - REACTIVE_MAX_PRESSES);
 }
 
-function getReactiveInfo(selfIdx, nx, ny, t) {
-    let list = [];
-    for (const p of activePresses) {
-        const age = t - p.time;
-        if (age < 0 || age > REACTIVE_MAX_AGE) continue;
-        const dx = nx - p.nx, dy = ny - p.ny;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        list.push({ dist, age, dx, dy });
+function releaseKey(idx, src, timeStampMs) {
+    const set = heldSources.get(idx);
+    if (!set || !set.delete(src)) return;
+    if (set.size) return;                 // another source still holds this key
+    heldSources.delete(idx);
+    const t = timeStampMs / 1000;
+    for (const p of activePresses) if (p.idx === idx && p.releaseTime === null) p.releaseTime = t;
+}
+
+function releaseSources(prefix) {
+    const now = performance.now();
+    for (const [idx, set] of Array.from(heldSources)) {
+        for (const src of Array.from(set)) if (!prefix || src.startsWith(prefix)) releaseKey(idx, src, now);
     }
-    // Sort by distance, but when two presses are equidistant (e.g. the same
-    // key pressed twice in a row — both at dist 0 to themselves) prefer the
-    // freshest one, so a repeat press doesn't get stuck behind its own
-    // already-decayed predecessor.
-    list.sort((a, b) => (a.dist - b.dist) || (a.age - b.age));
-    return { held: heldKeyIndices.has(selfIdx), presses: list, nearest: list.length ? list[0] : null, count: list.length };
+}
+
+// Pointer hit-testing: screen px -> layout units -> (un-rotate per key) -> rect test.
+function hitTestKey(px, py) {
+    const lx = (px - view.offsetX) / view.U + layoutBounds.minX;
+    const ly = (py - view.offsetY) / view.U + layoutBounds.minY;
+    for (let i = activeLayout.length - 1; i >= 0; i--) {
+        const k = activeLayout[i];
+        if (k.isRound) continue;
+        let x = lx, y = ly;
+        if (k.r !== undefined) {
+            const th = -k.r * Math.PI / 180, vx = lx - k.rx, vy = ly - k.ry;
+            x = k.rx + vx * Math.cos(th) - vy * Math.sin(th);
+            y = k.ry + vx * Math.sin(th) + vy * Math.cos(th);
+        }
+        if (x >= k.x && x <= k.x + (k.w || 1) - 0.05 && y >= k.y && y <= k.y + (k.h || 1) - 0.05) return i;
+    }
+    return -1;
+}
+
+function attachInputListeners() {
+    // ---- Keyboard ----
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && controlHasFocus()) { document.activeElement.blur(); return; }
+        if (controlHasFocus()) return;
+        const idxs = findKeyIndices(codeToLabels(e.code));
+        if (!idxs.length) return;
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && SCROLL_KEY_CODES.has(e.code)) e.preventDefault();
+        if (e.repeat) return;
+        const src = 'k:' + e.code;
+        idxs.forEach(i => pressKey(i, src, e.timeStamp));
+        // macOS never sends keyup for other keys while Cmd is down -> release them ourselves.
+        if (e.metaKey && e.code !== 'MetaLeft' && e.code !== 'MetaRight') {
+            setTimeout(() => idxs.forEach(i => releaseKey(i, src, performance.now())), 120);
+        }
+    });
+
+    // keyup is NOT gated on focus: otherwise a key held while focus moves to a
+    // control would stay "held" forever.
+    document.addEventListener('keyup', (e) => {
+        const src = 'k:' + e.code;
+        for (const idx of Array.from(heldSources.keys())) releaseKey(idx, src, e.timeStamp);
+        if (e.code === 'MetaLeft' || e.code === 'MetaRight') releaseSources('k:');
+    });
+
+    // Never leave keys stuck when the page loses the keyboard.
+    window.addEventListener('blur', () => releaseSources(''));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) releaseSources(''); });
+
+    // ---- Pointer (mouse / touch / pen): click or tap keys on the preview ----
+    const pointerKeys = new Map(); // pointerId -> key index (-1 = pressed empty space)
+    const localPoint = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const moveTo = (e, idx) => {
+        const old = pointerKeys.get(e.pointerId);
+        if (old === idx) return;
+        if (old >= 0) releaseKey(old, 'p:' + e.pointerId, e.timeStamp);
+        pointerKeys.set(e.pointerId, idx);
+        if (idx >= 0) pressKey(idx, 'p:' + e.pointerId, e.timeStamp);
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        pointerKeys.set(e.pointerId, -1);
+        moveTo(e, hitTestKey(...localPoint(e)));
+    });
+    canvas.addEventListener('pointermove', (e) => {          // drag across keys = glissando
+        if (pointerKeys.has(e.pointerId)) moveTo(e, hitTestKey(...localPoint(e)));
+    });
+    const endPointer = (e) => {
+        if (!pointerKeys.has(e.pointerId)) return;
+        moveTo(e, -1);
+        pointerKeys.delete(e.pointerId);
+    };
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+    canvas.addEventListener('lostpointercapture', endPointer);
+
+    // ---- Focus hygiene ----
+    // After a mouse/touch interaction with a control, give the keyboard back to
+    // the lighting. (Keyboard-driven use keeps focus, so tabbing still works.)
+    let lastInputWasPointer = false;
+    document.addEventListener('pointerdown', () => { lastInputWasPointer = true; }, true);
+    document.addEventListener('keydown', () => { lastInputWasPointer = false; }, true);
+    document.addEventListener('change', (e) => {
+        const el = e.target;
+        if (lastInputWasPointer && el && (el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type !== 'text' && el.type !== 'number'))) el.blur();
+    });
+    document.addEventListener('click', (e) => {
+        const b = e.target.closest && e.target.closest('button');
+        if (b && lastInputWasPointer) b.blur();
+    });
+}
+
+// How long (seconds) to remember a press. Priority: `// MAX_AGE: n` line in the
+// effect code > the longest duration-like slider (duration / releaseDuration /
+// flashTime ...) > default.
+function getReactiveMaxAge() {
+    const ch = channels.reactive;
+    if (ch.maxAgeHint) return clamp(ch.maxAgeHint, 0.1, REACTIVE_ABS_MAX_AGE);
+    let longest = 0;
+    for (const k in ch.params) {
+        const v = ch.params[k];
+        if (typeof v === 'number' && /duration|time|life/i.test(k) && v > longest) longest = v;
+    }
+    return longest ? Math.min(REACTIVE_ABS_MAX_AGE, longest * 1.1 + 0.1) : REACTIVE_DEFAULT_MAX_AGE;
+}
+
+// Press -> what the shader sees. dx/dy/dist share ONE scale (1.0 = full keyboard
+// width) so distances are true circles; use `reactive.unit` (= one key) for
+// key-sized thresholds.
+function pressInfo(p, k, t, scale) {
+    const dx = (k.cx - p.cx) / scale, dy = (k.cy - p.cy) / scale;
+    const down = p.releaseTime === null;
+    return {
+        dist: Math.sqrt(dx * dx + dy * dy), age: Math.max(0, t - p.time), dx, dy,
+        down, releaseAge: down ? null : Math.max(0, t - p.releaseTime)
+    };
+}
+
+// Render the reactive layer for ONE key on top of `layer` ([r,g,b,a]).
+//  - perPress (default): the shader runs once per active press and the results
+//    are composited oldest -> newest, so overlapping ripples/flashes all show
+//    (the old engine only ever drew the single nearest press).
+//  - combined: the shader runs once and receives every press in `reactive.presses`
+//    (needed for chords / lightning between keys). Auto-detected, or `// MODE: combined`.
+function renderReactiveKey(i, k, nx, ny, t, layer, scale, unit) {
+    const ch = channels.reactive;
+    const held = heldSources.has(i);
+    try {
+        if (ch.mode === 'combined') {
+            const list = activePresses.map(p => pressInfo(p, k, t, scale));
+            list.sort((a, b) => (a.dist - b.dist) || (a.age - b.age));
+            const info = { held, count: list.length, nearest: list.length ? list[0] : null, presses: list, unit };
+            return over(parseCSSColor(ch.shaderFn(nx, ny, t, ch.params, info)), layer);
+        }
+        const n = activePresses.length;
+        for (let j = 0; j < n; j++) {
+            const one = pressInfo(activePresses[j], k, t, scale);
+            const info = { held, count: n, nearest: one, presses: [one], unit };
+            layer = over(parseCSSColor(ch.shaderFn(nx, ny, t, ch.params, info)), layer);
+        }
+    } catch (e) { reportRuntimeError('reactive', e); }
+    return layer;
 }
 
 // --- 4. Render Engine ---
+const BASE_DARK = [17, 17, 17, 1], BASE_LIGHT = [221, 221, 221, 1];
+
 function draw(time) {
-    if (!activeLayout.length) { requestAnimationFrame(draw); return; }
+    requestAnimationFrame(draw); // schedule first: an exception below can never kill the loop
+    if (!activeLayout.length) return;
 
     const t = time / 1000;
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const base = isDark ? BASE_DARK : BASE_LIGHT;
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.clearRect(0, 0, view.w, view.h);
 
+    // Forget presses once they're released and older than the effect's lifetime.
+    // Presses that are still held are never dropped.
     if (activePresses.length) {
-        activePresses = activePresses.filter(p => (t - p.time) <= REACTIVE_MAX_AGE);
+        const maxAge = getReactiveMaxAge();
+        activePresses = activePresses.filter(p => p.releaseTime === null || (t - p.releaseTime) <= maxAge);
     }
 
     const padding = 2;
-    const U = Math.min(canvas.width / (layoutBounds.width + padding), canvas.height / (layoutBounds.height + padding)) * zoomFactor;
-    const offsetX = (canvas.width - (layoutBounds.width * U)) / 2;
-    const offsetY = (canvas.height - (layoutBounds.height * U)) / 2;
+    const U = Math.min(view.w / (layoutBounds.width + padding), view.h / (layoutBounds.height + padding)) * zoomFactor;
+    const offsetX = (view.w - (layoutBounds.width * U)) / 2;
+    const offsetY = (view.h - (layoutBounds.height * U)) / 2;
+    view.U = U; view.offsetX = offsetX; view.offsetY = offsetY;
+
+    const scale = layoutBounds.width || 1, unit = 1 / scale;
+    const ach = channels.ambient, rch = channels.reactive;
 
     activeLayout.forEach((k, i) => {
         const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
         const ny = (k.y - layoutBounds.minY) / layoutBounds.height;
 
-        let base = isDark ? '#111' : '#ddd';
-        let color = base;
-
+        // Layering: dark/light base -> ambient -> reactive, each alpha-composited
+        // over what's below (so translucent ambient effects behave like real LEDs).
+        let layer = base;
         if (!k.isRound) {
-            let ambientColor = null;
-            if (channels.ambient.enabled && channels.ambient.shaderFn) {
-                try {
-                    let res = channels.ambient.shaderFn(nx, ny, t, channels.ambient.params);
-                    if (res && res !== 'rgba(0,0,0,0)' && res !== 'transparent') ambientColor = res;
-                } catch(e) {}
+            if (ach.enabled && ach.shaderFn) {
+                try { layer = over(parseCSSColor(ach.shaderFn(nx, ny, t, ach.params)), layer); }
+                catch (e) { reportRuntimeError('ambient', e); }
             }
-            let bottomColor = channels.ambient.enabled ? (ambientColor || base) : base;
-            color = bottomColor;
-
-            if (channels.reactive.enabled && channels.reactive.shaderFn) {
-                const info = getReactiveInfo(i, nx, ny, t);
-                try {
-                    let res = channels.reactive.shaderFn(nx, ny, t, channels.reactive.params, info);
-                    if (res && res !== 'rgba(0,0,0,0)' && res !== 'transparent') {
-                        color = blendColors(res, bottomColor);
-                    }
-                } catch(e) {}
-            }
+            if (rch.enabled && rch.shaderFn) layer = renderReactiveKey(i, k, nx, ny, t, layer, scale, unit);
         }
+        const color = `rgb(${Math.round(layer[0])}, ${Math.round(layer[1])}, ${Math.round(layer[2])})`;
 
         ctx.save();
         ctx.translate(offsetX + (k.x - layoutBounds.minX) * U, offsetY + (k.y - layoutBounds.minY) * U);
@@ -830,8 +1106,29 @@ function draw(time) {
 
         ctx.restore();
     });
+}
 
-    requestAnimationFrame(draw);
+// --- Effect error reporting (shown under the code editor + ⚠️ on the tab) ---
+function setChannelError(name, msg) {
+    channels[name].errorMsg = msg || null;
+    refreshErrorUI();
+}
+function reportRuntimeError(name, e) {
+    const cur = channels[name].errorMsg;
+    if (cur && cur.startsWith('Syntax error')) return;   // the fix-me-first message stays until the code compiles
+    const msg = 'Runtime error: ' + ((e && e.message) || e);
+    if (cur !== msg) setChannelError(name, msg);
+}
+function refreshErrorUI() {
+    let any = false;
+    for (const name in channels) {
+        const el = document.getElementById('shaderError-' + name);
+        const msg = channels[name].errorMsg;
+        if (msg) any = true;
+        if (el) { el.textContent = (name === 'ambient' ? '🌊 Ambient — ' : '⚡ Reactive — ') + (msg || ''); el.hidden = !(msg && currentCodeMode === name); }
+    }
+    const tab = document.getElementById('tab-code');
+    if (tab) tab.textContent = any ? '💻 Code Editor ⚠️' : '💻 Code Editor';
 }
 
 // --- 5. Preset / Compile Pipeline (shared by both channels) ---
@@ -883,12 +1180,43 @@ function compileChannel(channelName, isPresetLoad = false) {
         guiPanel.innerHTML = '<div class="no-gui-state">This effect is running on raw mathematical code.<br><br>Switch to the <b>Code Editor</b> to tweak the algorithm, or ask the AI to generate graphical controls for you!</div>';
     }
 
+    const stripped = code.replace(/\/\*CONFIG([\s\S]*?)CONFIG\*\//g, '');
+
+    // Reactive effects can declare how the engine should run them (first lines of the code):
+    //   // MODE: combined      -> run once with ALL presses in reactive.presses (chords / lightning)
+    //   // MAX_AGE: 6          -> remember presses this many seconds
+    // With no MODE line, code that reads `reactive.presses` is treated as combined; everything
+    // else runs once per press and the results are layered.
+    if (channelName === 'reactive') {
+        const m = code.match(/^\s*\/\/\s*MODE:\s*(combined|perPress)/mi);
+        const noComments = stripped.replace(/^\s*\/\/.*$/gm, '');
+        ch.mode = m ? (m[1].toLowerCase() === 'combined' ? 'combined' : 'perPress')
+                    : (/reactive\s*\.\s*presses\b/.test(noComments) ? 'combined' : 'perPress');
+        const a = code.match(/^\s*\/\/\s*MAX_AGE:\s*([\d.]+)/m);
+        ch.maxAgeHint = a ? parseFloat(a[1]) : null;
+    }
+
+    const fnArgs = channelName === 'reactive' ? ['nx', 'ny', 't', 'params', 'reactive'] : ['nx', 'ny', 't', 'params'];
+    let fn;
     try {
-        const fnArgs = channelName === 'reactive' ? ['nx', 'ny', 't', 'params', 'reactive'] : ['nx', 'ny', 't', 'params'];
-        ch.shaderFn = new Function(...fnArgs, 'const fmod = (a, b) => a % b;\n' + code.replace(/\/\*CONFIG([\s\S]*?)CONFIG\*\//g, ''));
-        if (channelName === 'ambient') { updateZmkCode(); bakeAnimation(true); }
-        syncEditor(channelName);
-    } catch (err) {}
+        fn = new Function(...fnArgs, 'const fmod = (a, b) => a % b;\n' + stripped);
+    } catch (err) {
+        // Keep the previous working effect running; tell the person what's wrong.
+        setChannelError(channelName, 'Syntax error: ' + err.message + '\n(the previous version keeps running)');
+        return;
+    }
+    ch.shaderFn = fn;
+    setChannelError(channelName, null);
+
+    // Smoke-test once so mistakes (typos, undefined variables) show up right away, not as a silent black keyboard.
+    try {
+        const one = { dist: 0.2, age: 0.1, dx: 0.1, dy: 0.05, down: false, releaseAge: 0.1 };
+        fn(0.5, 0.5, 0, ch.params, ...(channelName === 'reactive' ? [{ held: false, count: 1, unit: 0.07, nearest: one, presses: [one] }] : []));
+    } catch (err) {
+        setChannelError(channelName, 'Runtime error: ' + err.message);
+    }
+    if (channelName === 'ambient') { updateZmkCode(); bakeAnimation(true); }
+    syncEditor(channelName);
 }
 
 function buildGUI(config, container, channelName) {
@@ -906,6 +1234,7 @@ function buildGUI(config, container, channelName) {
         if(def.type === 'slider') {
             let input = document.createElement('input'); input.type = 'range';
             input.id = 'gui-input-' + channelName + '-' + key;
+            input.setAttribute('aria-label', key);
             input.min = def.min; input.max = def.max; input.step = def.step || 0.1;
             input.value = ch.params[key];
             let val = document.createElement('span'); val.innerText = input.value;
@@ -920,6 +1249,7 @@ function buildGUI(config, container, channelName) {
         } else if (def.type === 'color') {
             let input = document.createElement('input'); input.type = 'color';
             input.id = 'gui-input-' + channelName + '-' + key;
+            input.setAttribute('aria-label', key);
             input.value = ch.params[key];
             input.oninput = (e) => {
                 ch.params[key] = e.target.value;
@@ -929,6 +1259,7 @@ function buildGUI(config, container, channelName) {
         } else if (def.type === 'select') {
             let select = document.createElement('select');
             select.id = 'gui-input-' + channelName + '-' + key;
+            select.setAttribute('aria-label', key);
             for(let optLabel in def.options) {
                 let opt = document.createElement('option');
                 opt.text = optLabel;
@@ -1153,6 +1484,96 @@ function bakeAnimation(silent = false) {
         document.getElementById('tab-moergo').innerText = "🔥 BAKED!";
         setTimeout(()=> document.getElementById('tab-moergo').innerText = "🔥 Baked LUT (.dtsi)", 1500);
     }
+}
+
+// --- 8. RMK export (Glove80 / Go60 runtime TOML for moergo-config) ---
+// Snapshot: render the Ambient layer at time t -> [[lighting.scene]] cells (RMK_LEDS: GEO index -> matrix key + LED id).
+// FX: closest compiled PaletteFX effect + params. Effect/param names are checked by the keyboard (`just diff`).
+const RMK_EFFECTS = ['Reactive', 'Ripple', 'Shockwave', 'Vortex', 'Rain', 'Crosshair', 'Comet', 'Keyfall'];
+const RMK_FX_MAP = {
+    reactive: { rmkCrosshair: ['Crosshair', 'same params'], rmkComet: ['Comet', 'same params'], rmkKeyfall: ['Keyfall', 'same params'], rowColumnCross: ['Crosshair', 'close'], sparkTrail: ['Comet', 'close'], keyFlash: ['Reactive', 'approximate'], globalFlashPulse: ['Reactive', 'approximate'],
+        pulseHold: ['Reactive', 'approximate'], heatMapGlow: ['Reactive', 'approximate'], colorSplashChord: ['Reactive', 'approximate'], confettiScatter: ['Reactive', 'loose'],
+        rippleBurst: ['Ripple', 'guess'], neighborCascade: ['Ripple', 'guess'], shockwaveBounce: ['Shockwave', 'guess'], bigBangExplosion: ['Shockwave', 'guess'],
+        implosionPull: ['Vortex', 'guess'], chainLightning: ['Comet', 'loose'], windGust: ['Comet', 'loose'], starSpikes: ['Crosshair', 'loose'],
+        shatterCrack: ['Crosshair', 'loose'], emberDebris: ['Keyfall', 'loose'] },
+    ambient: { rmkRain: ['Rain', 'same params'], ripple: ['Ripple', 'guess'], nebula: ['Vortex', 'guess'] }
+};
+// Parameter names/defaults are the ones in config/glove80.toml and go60.toml; only Crosshair, Comet, Rain and Keyfall are visible there.
+function rmkParams(fx, p) {
+    const hueSrc = p.hue !== undefined ? p.hue : (p.color || p.holdColor) ? parseHueDeg(p.color || p.holdColor) : null;
+    const h = hueSrc === null ? null : clamp(Math.round(hueSrc / 360 * 255), 0, 255);
+    const dur = p.duration !== undefined ? clamp(Math.round(p.duration * 100), 1, 255) : null;
+    const v = (k, d) => p[k] !== undefined ? p[k] : d;
+    if (fx === 'Crosshair') return { 'Arm hue': v('armHue', h ?? 172), 'Arm width': v('armWidth', 8), 'Crosses': v('crosses', 4), 'Duration x10ms': dur ?? 16, 'Key hue': v('keyHue', 16), 'Motion': v('motion', 0), 'Pulse width': v('pulseWidth', 56) };
+    if (fx === 'Comet') return { 'Lag x10ms': v('lag', 32), 'Distance pace': v('distancePace', 200), 'Momentum': v('momentum', 168), 'Trail x10ms': v('trail', 20), 'Head size': v('headSize', 14), 'Linger x10ms': v('linger', 80) };
+    if (fx === 'Rain') return { 'Drops': v('drops', 6), 'Rain hue': v('rainHue', h ?? 172), 'Spawn x10ms': v('spawn', 30), 'Trail': v('trail', 128), 'Width': v('width', 14) };
+    if (fx === 'Keyfall') return { 'Gravity': v('gravity', 1) };
+    return null;
+}
+function parseHueDeg(hex) {
+    const c = parseCSSColor(hex), r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    if (!d) return 0;
+    const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return ((h * 60) + 360) % 360;
+}
+const rmkHex = (c) => '#' + [0, 1, 2].map(j => Math.round(clamp(c[j], 0, 255)).toString(16).padStart(2, '0')).join('');
+const rmkLabel = (id) => { const o = document.getElementById(id).selectedOptions[0]; return o ? o.textContent.replace(/[^\x20-\x7E]/g, '').trim() : ''; };
+
+function rmkSetOut(id, hlId, text) { document.getElementById(id).value = text; syncSimpleEditor(id, hlId); }
+
+function rmkGenerate() {
+    const sel = document.getElementById('rmk-fx');
+    if (!sel.options.length) {
+        sel.innerHTML = '<option value="auto">Auto (closest)</option>' + RMK_EFFECTS.map(e => `<option>${e}</option>`).join('');
+    }
+    const hw = document.getElementById('hwSelect').value, tbl = RMK_LEDS[hw];
+    if (!tbl) {
+        const msg = '# RMK export covers Glove80 and Go60. Pick one of them in the toolbar.';
+        rmkSetOut('rmkSceneCode', 'rmkSceneHighlight', msg); rmkSetOut('rmkFxCode', 'rmkFxHighlight', msg);
+        return;
+    }
+    const board = hw === 'glove80' ? 'Glove80' : 'Go60';
+
+    // ---- Snapshot -> [[lighting.scene]] ----
+    const layer = clamp(parseInt(document.getElementById('rmk-layer').value) || 0, 0, 31);
+    const t = Math.max(0, parseFloat(document.getElementById('rmk-t').value) || 0);
+    const skip = document.getElementById('rmk-skip').checked, inline = document.getElementById('rmk-fmt').value === 'inline';
+    const ach = channels.ambient, black = [0, 0, 0, 1], cells = [];
+    tbl.forEach(([row, col, led], i) => {
+        const k = activeLayout[i];
+        const nx = (k.x - layoutBounds.minX) / layoutBounds.width, ny = (k.y - layoutBounds.minY) / layoutBounds.height;
+        let c = black;
+        if (ach.shaderFn) { try { c = over(parseCSSColor(ach.shaderFn(nx, ny, t, ach.params)), black); } catch (e) {} }
+        const hex = rmkHex(c);
+        if (skip && hex === '#000000') return;
+        cells.push({ led, hex, label: k.label || ('[' + row + ',' + col + ']') });
+    });
+    let out = `# RGB Lighting Studio -> RMK: "${rmkLabel('ambientPresetSelect')}" at t=${t}s, ${board}, layer ${layer} (${cells.length} of ${tbl.length} LEDs)\n`;
+    out += inline ? `# Goes inside the existing [lighting] table of config/${hw}.toml as its scene = [...] list.\n`
+                  : `# Append to config/${hw}.toml (needs a [lighting] section), then: just diff && just apply\n`;
+    out += '# A scene replaces the layer\'s previous cells; skipped dark keys let lower-priority lighting (PaletteFX) show through.\n';
+    if (inline) out += 'scene = [\n' + cells.map(c => `  { layer = ${layer}, led = ${c.led}, color = "${c.hex}" },  # ${c.label}`).join('\n') + '\n]\n';
+    else out += cells.map(c => `\n[[lighting.scene]]\nlayer = ${layer}\nled = ${c.led}  # ${c.label}\ncolor = "${c.hex}"`).join('\n') + '\n';
+    rmkSetOut('rmkSceneCode', 'rmkSceneHighlight', out);
+
+    // ---- PaletteFX ----
+    const chName = channels.reactive.enabled && channels.reactive.shaderFn ? 'reactive' : 'ambient';
+    const key = document.getElementById(chName + 'PresetSelect').value;
+    const hit = RMK_FX_MAP[chName][key];
+    const pick = sel.value;
+    const fx = pick !== 'auto' ? pick : hit ? hit[0] : null;
+    let fxOut = `# PaletteFX settings for ${board}. Studio effect: "${rmkLabel(chName + 'PresetSelect')}" (${chName}).\n`;
+    if (!fx) {
+        fxOut += '# No compiled PaletteFX effect resembles this one. Use the scene snapshot above, or pick an effect in the FX menu.\n';
+    } else {
+        fxOut += pick !== 'auto' ? '# Effect chosen by hand.\n' : `# Closest compiled effect, match: ${hit[1]}. Parameter values come from your TOMLs plus hue and duration read from this Studio effect.\n`;
+        fxOut += '# The keyboard checks effect and parameter names: just diff reports any it does not advertise. Parameters you leave out keep the keyboard\'s values.\n';
+        fxOut += `\n[lighting.effects]\neffect = "${fx}"\npalette = "${document.getElementById('rmk-palette').value.replace(/"/g, '')}"\nvalue = 255\nspeed = ${clamp(parseInt(document.getElementById('rmk-speed').value) || 0, 0, 255)}\n`;
+        const prm = rmkParams(fx, channels[chName].params);
+        if (prm) fxOut += `\n[lighting.effects.params.${fx}]\n` + Object.keys(prm).map(n => `${/^[A-Za-z0-9_-]+$/.test(n) ? n : '"' + n + '"'} = ${prm[n]}`).join('\n') + '\n';
+        else fxOut += `# No parameter names for ${fx} are visible in the repo TOMLs, so none are written. Run moergo-control config show to see them.\n`;
+    }
+    rmkSetOut('rmkFxCode', 'rmkFxHighlight', fxOut);
 }
 
 // Boot up

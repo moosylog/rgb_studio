@@ -10,13 +10,27 @@
    `reactive` shape (per key, per frame):
      {
        held:    boolean            // true if THIS key is currently held down
+       unit:    number             // size of ONE key in `dist` units (for key-sized thresholds)
        count:   number             // how many presses are still active
-       nearest: {dist, age, dx, dy} | null   // closest active press
-       presses: [{dist, age, dx, dy}, ...]   // ALL active presses, nearest-first
+       nearest: Press | null       // the press this call is about (see MODE below)
+       presses: [Press, ...]       // MODE combined: ALL active presses, nearest-first
      }
-     - dist: distance (same 0..1 scale as nx/ny) from this key to the press origin
+     Press = { dist, age, dx, dy, down, releaseAge }
+     - dist: distance from this key's centre to the pressed key's centre. dist/dx/dy all
+             share ONE scale (1.0 = full keyboard width), so rings are true circles
      - age:  seconds since that key was pressed (grows every frame)
      - dx/dy: signed offset (this key minus the press origin), for directional FX
+     - down: true while the pressed key is still held
+     - releaseAge: seconds since release, or null while held (fade out AFTER release)
+
+   HOW A REACTIVE PRESET IS RUN
+     default (perPress): the function is called once per active press and the results are
+                         layered, newest on top -> fast typing gives overlapping ripples.
+                         Write it as if there were exactly one press: use `reactive.nearest`.
+     `// MODE: combined`  as a line of the preset: called once per key with every press in
+                         `reactive.presses` (chords, lightning between keys).
+     `// MAX_AGE: 6`     optional line: how many seconds presses are remembered. Otherwise the
+                         longest duration-like slider (duration, releaseDuration, ...) is used.
 
    Both preset types return a CSS color string, or 'transparent'/null
    to leave the key unlit (so the layer underneath can show through).
@@ -79,7 +93,28 @@ const AMBIENT_PRESETS = {
     nebula: `// LABEL: 🌌 Nebula Supernova
 /*CONFIG\n{"speed": {"type": "slider", "min": 0.5, "max": 5, "value": 2.0, "step": 0.1}, "hueOffset": {"type": "slider", "min": 0, "max": 360, "value": 0}}\nCONFIG*/\nlet dx = nx - 0.5; let dy = ny - 0.5;\nlet dist = Math.sqrt(dx*dx + dy*dy);\nlet spiral = Math.sin(Math.atan2(dy, dx) * 3.0 + t * params.speed + dist * 5.0);\nreturn \`hsl(\${fmod((t * 20.0 + dist * 100.0 + params.hueOffset), 360.0)}, 100%, \${Math.min(100.0, (5.0 / (dist + 0.1)) + spiral * 30.0)}%)\`;`,
     aurora: `// LABEL: 🧊 Aurora Borealis
-/*CONFIG\n{"speed": {"type": "slider", "min": 0.5, "max": 5, "value": 1.0, "step": 0.1}, "hue": {"type": "slider", "min": 0, "max": 360, "value": 180}}\nCONFIG*/\nlet wave = Math.sin(nx * 4.0 + t * params.speed) * 0.2;\nlet band = Math.max(0.0, 1.0 - Math.abs(ny - 0.5 - wave) * 3.0);\nreturn \`hsl(\${params.hue}, 100%, \${band * 50.0}%)\`;`
+/*CONFIG\n{"speed": {"type": "slider", "min": 0.5, "max": 5, "value": 1.0, "step": 0.1}, "hue": {"type": "slider", "min": 0, "max": 360, "value": 180}}\nCONFIG*/\nlet wave = Math.sin(nx * 4.0 + t * params.speed) * 0.2;\nlet band = Math.max(0.0, 1.0 - Math.abs(ny - 0.5 - wave) * 3.0);\nreturn \`hsl(\${params.hue}, 100%, \${band * 50.0}%)\`;`,
+
+    // RMK PaletteFX look-alike (parameter names and defaults follow the Rain effect in moergo-config)
+    rmkRain: `// LABEL: 🌧️ RMK Rain
+/*CONFIG
+{"drops": {"type": "slider", "min": 1, "max": 12, "value": 6, "step": 1},
+ "rainHue": {"type": "slider", "min": 0, "max": 255, "value": 172, "step": 1},
+ "spawn": {"type": "slider", "min": 5, "max": 100, "value": 30, "step": 1},
+ "trail": {"type": "slider", "min": 0, "max": 255, "value": 128, "step": 1},
+ "width": {"type": "slider", "min": 1, "max": 30, "value": 14, "step": 1}}
+CONFIG*/
+const col = Math.floor(nx * 17.0);
+const r1 = fmod(Math.abs(Math.sin(col * 12.9898 + 1.0)) * 43758.5453, 1.0);
+const r2 = fmod(Math.abs(Math.sin(col * 78.233 + 7.0)) * 24634.6345, 1.0);
+if (r1 > params.drops / 12.0) return 'transparent';
+const tl = 0.1 + params.trail / 255.0 * 0.6;
+const head = fmod(t * (0.35 + r2 * 0.45) + r2 * 7.0, (1.0 + tl) * (1.0 + params.spawn / 40.0));
+const d = head - ny;
+if (d < 0.0 || d > tl) return 'transparent';
+const l = 8.0 + 47.0 * (1.0 - d / tl) + 30.0 * Math.max(0.0, 1.0 - d / (params.width / 200.0));
+const hue = params.rainHue * 360.0 / 255.0;
+return \`hsl(\${hue}, 100%, \${Math.min(100.0, l)}%)\`;`
 };
 
 // --- REACTIVE PRESETS (new — fire from the key(s) you actually press) ---
@@ -131,25 +166,24 @@ return \`rgba(\${r}, \${g}, \${b}, \${intensity})\`;`,
   "spread": { "type": "slider", "min": 0.05, "max": 1.0, "value": 0.3, "step": 0.05 }
 }
 CONFIG*/
-function toRGB(hexColor) {
-  let hex = hexColor.replace('#', '');
-  return [parseInt(hex.substring(0,2),16), parseInt(hex.substring(2,4),16), parseInt(hex.substring(4,6),16)];
-}
-if (reactive.held) {
-  const rgbHeld = toRGB(params.holdColor);
-  return \`rgb(\${rgbHeld[0]}, \${rgbHeld[1]}, \${rgbHeld[2]})\`;
-}
 if (!reactive.nearest) return 'transparent';
-const age = reactive.nearest.age;
-if (age > params.releaseDuration) return 'transparent';
-const fade = 1.0 - (age / params.releaseDuration);
-const falloff = Math.max(0.0, 1.0 - (reactive.nearest.dist / (params.spread + 0.001)));
-const intensity = fade * falloff * 0.8;
+const p = reactive.nearest;
+// Solid while the key is down, then fades out AFTER you let go (not from when you pressed).
+let fade;
+if (p.down) fade = 1.0;
+else if (p.releaseAge < params.releaseDuration) fade = 1.0 - (p.releaseAge / params.releaseDuration);
+else return 'transparent';
+const hex = params.holdColor.replace('#', '');
+const r = parseInt(hex.substring(0,2), 16), g = parseInt(hex.substring(2,4), 16), b = parseInt(hex.substring(4,6), 16);
+const own = p.dist < reactive.unit * 0.25;
+const falloff = Math.max(0.0, 1.0 - (p.dist / (params.spread + 0.001)));
+const intensity = own ? fade : fade * falloff * 0.8;
 if (intensity < 0.02) return 'transparent';
-const rgbFade = toRGB(params.holdColor);
-return \`rgba(\${rgbFade[0]}, \${rgbFade[1]}, \${rgbFade[2]}, \${intensity})\`;`,
+return \`rgba(\${r}, \${g}, \${b}, \${intensity})\`;`,
+
 
     colorSplashChord: `// LABEL: 🎨 Color Splash (Chord)
+// MODE: combined
 /*CONFIG
 {
   "duration": { "type": "slider", "min": 0.2, "max": 3, "value": 1.0, "step": 0.1 },
@@ -182,7 +216,7 @@ if (!reactive.nearest) return 'transparent';
 const age = reactive.nearest.age;
 if (age > params.duration) return 'transparent';
 const fade = 1.0 - (age / params.duration);
-const streak = Math.max(0.0, 1.0 - (Math.abs(reactive.nearest.dy) * 6.0)) * Math.max(0.0, 1.0 - (Math.abs(reactive.nearest.dx) / params.length));
+const streak = Math.max(0.0, 1.0 - (Math.abs(reactive.nearest.dy) / (reactive.unit * 0.6))) * Math.max(0.0, 1.0 - (Math.abs(reactive.nearest.dx) / params.length));
 const intensity = fade * streak;
 if (intensity < 0.02) return 'transparent';
 return \`hsla(\${params.hue}, 100%, 60%, \${intensity})\`;`,
@@ -191,7 +225,7 @@ return \`hsla(\${params.hue}, 100%, 60%, \${intensity})\`;`,
 /*CONFIG
 {
   "duration": { "type": "slider", "min": 0.1, "max": 2, "value": 0.5, "step": 0.05 },
-  "thickness": { "type": "slider", "min": 0.01, "max": 0.3, "value": 0.05, "step": 0.01 },
+  "thickness": { "type": "slider", "min": 0.2, "max": 3, "value": 0.6, "step": 0.1 },
   "color": { "type": "color", "value": "#00ffaa" }
 }
 CONFIG*/
@@ -199,8 +233,9 @@ if (!reactive.nearest) return 'transparent';
 const age = reactive.nearest.age;
 if (age > params.duration) return 'transparent';
 const fade = 1.0 - (age / params.duration);
-const onRow = Math.abs(reactive.nearest.dy) < params.thickness;
-const onCol = Math.abs(reactive.nearest.dx) < params.thickness;
+const th = params.thickness * reactive.unit; // thickness is measured in keys
+const onRow = Math.abs(reactive.nearest.dy) < th;
+const onCol = Math.abs(reactive.nearest.dx) < th;
 if (!onRow && !onCol) return 'transparent';
 const intensity = fade * (onRow && onCol ? 1.0 : 0.6);
 if (intensity < 0.02) return 'transparent';
@@ -212,7 +247,7 @@ return \`rgba(\${r}, \${g}, \${b}, \${intensity})\`;`,
 {
   "speed": { "type": "slider", "min": 1, "max": 10, "value": 4, "step": 0.5 },
   "duration": { "type": "slider", "min": 0.2, "max": 2, "value": 0.8, "step": 0.05 },
-  "thickness": { "type": "slider", "min": 0.02, "max": 0.5, "value": 0.15, "step": 0.01 },
+  "thickness": { "type": "slider", "min": 0.3, "max": 4, "value": 1.0, "step": 0.1 },
   "direction": { "type": "select", "options": {"Right \u2192": 1.0, "\u2190 Left": -1.0}, "value": 1.0 },
   "hue": { "type": "slider", "min": 0, "max": 360, "value": 200 }
 }
@@ -225,7 +260,7 @@ if (dxDir < 0.0) return 'transparent';
 const gustFront = age * params.speed * 0.3;
 const behind = Math.max(0.0, gustFront - dxDir);
 const trail = Math.min(1.0, behind / (params.speed * 0.15 + 0.01));
-const vertical = Math.max(0.0, 1.0 - Math.abs(reactive.nearest.dy) / params.thickness);
+const vertical = Math.max(0.0, 1.0 - Math.abs(reactive.nearest.dy) / (params.thickness * reactive.unit)); // thickness in keys
 const fade = 1.0 - (age / params.duration);
 const intensity = trail * vertical * fade;
 if (intensity < 0.02) return 'transparent';
@@ -273,7 +308,7 @@ return \`rgba(\${r}, \${g}, \${b}, \${intensity * 0.9})\`;`,
   "hueCold": { "type": "slider", "min": 0, "max": 360, "value": 260 }
 }
 CONFIG*/
-if (!reactive.nearest || reactive.nearest.dist > 0.01) return 'transparent';
+if (!reactive.nearest || reactive.nearest.dist > reactive.unit * 0.25) return 'transparent';
 const age = reactive.nearest.age;
 if (age > params.duration) return 'transparent';
 const heat = 1.0 - (age / params.duration);
@@ -281,6 +316,7 @@ const hue = params.hueCold + (params.hueHot - params.hueCold) * heat;
 return \`hsla(\${hue}, 100%, 55%, \${Math.pow(heat, 0.6)})\`;`,
 
     chainLightning: `// LABEL: ⚡ Chain Lightning (Chord)
+// MODE: combined
 /*CONFIG
 {
   "duration": { "type": "slider", "min": 0.1, "max": 1.5, "value": 0.4, "step": 0.05 },
@@ -288,26 +324,26 @@ return \`hsla(\${hue}, 100%, 55%, \${Math.pow(heat, 0.6)})\`;`,
   "color": { "type": "color", "value": "#aaddff" }
 }
 CONFIG*/
-if (reactive.count < 2) return 'transparent';
-const p1 = reactive.presses[0];
-const p2 = reactive.presses[1];
-const age = Math.min(p1.age, p2.age);
-if (age > params.duration) return 'transparent';
-const ax = nx - p1.dx, ay = ny - p1.dy;
-const bx = nx - p2.dx, by = ny - p2.dy;
-const abx = bx - ax, aby = by - ay;
-const lenSq = abx*abx + aby*aby;
-let tSeg = lenSq > 0.0001 ? ((nx-ax)*abx + (ny-ay)*aby) / lenSq : 0.0;
-tSeg = Math.max(0.0, Math.min(1.0, tSeg));
-const px = ax + abx*tSeg, py = ay + aby*tSeg;
-const dist = Math.sqrt(Math.pow(nx-px, 2.0) + Math.pow(ny-py, 2.0));
+// A bolt through your most recent presses (newest -> oldest), the same bolt for every key.
+const live = reactive.presses.filter(p => p.age <= params.duration).sort((a, b) => a.age - b.age).slice(0, 6);
+if (live.length < 2) return 'transparent';
+// This key sits at (0,0); a press sits at (-dx, -dy).
+let best = 1e9, fade = 0.0;
+for (let i = 0; i < live.length - 1; i++) {
+  const ax = -live[i].dx, ay = -live[i].dy, bx = -live[i+1].dx, by = -live[i+1].dy;
+  const abx = bx - ax, aby = by - ay, lenSq = abx*abx + aby*aby;
+  let s = lenSq > 0.000001 ? (-ax*abx - ay*aby) / lenSq : 0.0;
+  s = Math.max(0.0, Math.min(1.0, s));
+  const d = Math.sqrt(Math.pow(ax + abx*s, 2.0) + Math.pow(ay + aby*s, 2.0));
+  if (d < best) { best = d; fade = 1.0 - Math.max(live[i].age, live[i+1].age) / params.duration; }
+}
 const jitter = Math.sin(nx*40.0 + ny*40.0 + t*30.0) * params.thickness * 0.3;
-const core = Math.max(0.0, 1.0 - Math.abs(dist - jitter) / params.thickness);
-const fade = 1.0 - (age / params.duration);
+const core = Math.max(0.0, 1.0 - Math.abs(best - jitter) / params.thickness);
 const intensity = core * fade;
 if (intensity < 0.02) return 'transparent';
 ${hexToRgb}
 return \`rgba(\${r}, \${g}, \${b}, \${intensity})\`;`,
+
 
     bigBangExplosion: `// LABEL: 💥 Big Bang Explosion
 /*CONFIG
@@ -339,9 +375,10 @@ const intensity = Math.max(core, ringIntensity);
 return \`hsla(\${hue}, 100%, \${light}%, \${intensity})\`;`,
 
     neighborCascade: `// LABEL: 🌊 Neighbor Cascade (Surrounding Keys)
+// MAX_AGE: 8
 /*CONFIG
 {
-  "ringGap": { "type": "slider", "min": 0.05, "max": 0.4, "value": 0.15, "step": 0.01 },
+  "ringGap": { "type": "slider", "min": 0.5, "max": 4, "value": 1.0, "step": 0.25 },
   "ringSpeed": { "type": "slider", "min": 1, "max": 10, "value": 4, "step": 0.5 },
   "flashTime": { "type": "slider", "min": 0.1, "max": 1, "value": 0.35, "step": 0.05 },
   "color": { "type": "color", "value": "#33aaff" }
@@ -352,7 +389,7 @@ const age = reactive.nearest.age;
 const dist = reactive.nearest.dist;
 // Which "ring" of keys does this key belong to? 0 = the pressed key itself,
 // 1 = its immediate neighbors, 2 = the ring after that, and so on.
-const ringIndex = Math.floor(dist / params.ringGap);
+const ringIndex = Math.floor(dist / (params.ringGap * reactive.unit)); // ringGap is measured in keys
 const ringStartTime = ringIndex / params.ringSpeed;
 const localAge = age - ringStartTime;
 if (localAge < 0.0 || localAge > params.flashTime) return 'transparent';
@@ -494,5 +531,81 @@ const intensity = Math.max(flash, ember * 0.8);
 if (intensity < 0.03) return 'transparent';
 const hue = flash > ember ? 45 : 20;
 const light = flash > ember ? 85 : 45;
-return \`hsla(\${hue}, 100%, \${light}%, \${intensity})\`;`
+return \`hsla(\${hue}, 100%, \${light}%, \${intensity})\`;`,
+
+    // --- RMK PaletteFX look-alikes (parameter names/defaults follow moergo-config; behavior is approximated) ---
+    rmkCrosshair: `// LABEL: ✚ RMK Crosshair
+/*CONFIG
+{"armHue": {"type": "slider", "min": 0, "max": 255, "value": 172, "step": 1},
+ "armWidth": {"type": "slider", "min": 1, "max": 32, "value": 8, "step": 1},
+ "crosses": {"type": "slider", "min": 1, "max": 8, "value": 4, "step": 1},
+ "duration": {"type": "slider", "min": 0.1, "max": 2, "value": 0.4, "step": 0.01},
+ "keyHue": {"type": "slider", "min": 0, "max": 255, "value": 16, "step": 1},
+ "motion": {"type": "select", "options": {"Static": 0, "Sweep": 1}, "value": 0},
+ "pulseWidth": {"type": "slider", "min": 8, "max": 255, "value": 56, "step": 1}}
+CONFIG*/
+if (!reactive.nearest) return 'transparent';
+const p = reactive.nearest;
+if (p.age > params.duration) return 'transparent';
+const prog = p.age / params.duration, fade = 1.0 - prog, u = reactive.unit;
+if (p.dist < u * 0.45) return 'hsla(' + (params.keyHue * 360.0 / 255.0) + ',100%,60%,' + fade + ')';
+const w = params.armWidth / 16.0 * u;
+const onRow = Math.abs(p.dy) < w, onCol = Math.abs(p.dx) < w;
+if (!onRow && !onCol) return 'transparent';
+const along = onRow ? Math.abs(p.dx) : Math.abs(p.dy);
+let pulse;
+if (params.motion > 0.5) pulse = Math.max(0.0, 1.0 - Math.abs(along - prog) / (params.pulseWidth / 510.0 + 0.01));
+else pulse = 0.5 + 0.5 * Math.cos(prog * params.crosses * 6.2832);
+const a = fade * pulse * Math.max(0.0, 1.0 - along * 1.2);
+if (a < 0.02) return 'transparent';
+return 'hsla(' + (params.armHue * 360.0 / 255.0) + ',100%,55%,' + a + ')';`,
+
+    rmkComet: `// LABEL: ☄️ RMK Comet
+// MODE: combined
+// MAX_AGE: 4
+/*CONFIG
+{"lag": {"type": "slider", "min": 1, "max": 100, "value": 32, "step": 1},
+ "distancePace": {"type": "slider", "min": 0, "max": 255, "value": 200, "step": 1},
+ "momentum": {"type": "slider", "min": 0, "max": 255, "value": 168, "step": 1},
+ "trail": {"type": "slider", "min": 1, "max": 100, "value": 20, "step": 1},
+ "headSize": {"type": "slider", "min": 1, "max": 40, "value": 14, "step": 1},
+ "linger": {"type": "slider", "min": 1, "max": 200, "value": 80, "step": 1}}
+CONFIG*/
+// One comet flies from the previous press to each new press. This key sits at (0,0); a press sits at (-dx,-dy).
+const L = params.lag * 0.01, TR = params.trail * 0.01, LG = params.linger * 0.01, hs = params.headSize / 200.0;
+const live = reactive.presses.filter(q => q.age < L + TR + LG + 0.3).sort((a, b) => a.age - b.age);
+let best = 0.0;
+for (let i = 0; i < live.length; i++) {
+  const T = live[i], O = live[i + 1];
+  const tx = -T.dx, ty = -T.dy, ox = O ? -O.dx : tx - 0.2, oy = O ? -O.dy : ty;
+  const hop = Math.sqrt((tx - ox) * (tx - ox) + (ty - oy) * (ty - oy));
+  const F = Math.max(0.03, L * (1.0 - params.distancePace / 255.0 * (1.0 - Math.min(1.0, hop))));
+  const prog = Math.min(1.0, T.age / F);
+  const e = 1.0 - Math.pow(1.0 - prog, 1.0 + params.momentum / 128.0);
+  const hx = ox + (tx - ox) * e, hy = oy + (ty - oy) * e;
+  const abx = hx - ox, aby = hy - oy, len2 = abx * abx + aby * aby;
+  const s = len2 > 0.000001 ? Math.max(0.0, Math.min(1.0, (-ox * abx - oy * aby) / len2)) : 1.0;
+  const px = ox + abx * s, py = oy + aby * s;
+  const dd = Math.sqrt(px * px + py * py);
+  const behind = (1.0 - s) * Math.sqrt(len2);
+  let a = Math.max(0.0, 1.0 - dd / hs) * Math.max(0.0, 1.0 - behind / (TR * 1.5 + 0.01));
+  if (prog >= 1.0) a = Math.max(a, Math.max(0.0, 1.0 - Math.sqrt(tx * tx + ty * ty) / hs) * Math.max(0.0, 1.0 - (T.age - F) / LG));
+  best = Math.max(best, a);
+}
+if (best < 0.02) return 'transparent';
+return 'hsla(195,100%,60%,' + best + ')';`,
+
+    rmkKeyfall: `// LABEL: 🍂 RMK Keyfall
+// MAX_AGE: 3
+/*CONFIG
+{"gravity": {"type": "slider", "min": 0.2, "max": 6, "value": 1, "step": 0.1}}
+CONFIG*/
+if (!reactive.nearest) return 'transparent';
+const p = reactive.nearest, u = reactive.unit;
+if (Math.abs(p.dx) > 0.55 * u || p.dy < -0.1 * u) return 'transparent';
+const behind = 0.5 * params.gravity * p.age * p.age * 6.0 * u - p.dy;   // the spark falls down the pressed key's column
+if (behind < 0.0 || behind > 3.0 * u) return 'transparent';
+const a = (1.0 - behind / (3.0 * u)) * Math.max(0.0, 1.0 - p.age / 3.0);
+if (a < 0.02) return 'transparent';
+return 'hsla(' + (30 + 20 * behind / u) + ',100%,55%,' + a + ')';`
 };
