@@ -47,7 +47,7 @@
         body { font-family: 'JetBrains Mono', monospace, sans-serif; background: var(--bg); color: var(--text); margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; transition: background 0.3s, color 0.3s; }
 
         /* --- Toolbar --- */
-        .toolbar { background: var(--surface); padding: 15px; border-bottom: 1px solid var(--border); display: flex; gap: 15px; align-items: center; flex-wrap: wrap; z-index: 10; }
+        .toolbar { background: var(--surface); padding: 15px; border-bottom: 1px solid var(--border); display: flex; gap: 12px 24px; align-items: flex-end; flex-wrap: wrap; z-index: 10; }
         select, button, input[type="number"] { padding: 8px 12px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-family: inherit; font-weight: bold; cursor: pointer; transition: 0.2s; }
         input[type="number"] { font-weight: normal; cursor: text; padding: 6px; width: 45px; }
         select:focus, button:focus, input:focus { border-color: var(--accent); outline: none; }
@@ -56,12 +56,18 @@
         select optgroup { background: var(--surface); color: #888; font-style: normal; font-weight: bold; }
         select option { color: var(--text); font-weight: normal; }
 
+.group { display: flex; flex-direction: column; gap: 4px; }
+        .group .row { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+        .cap { font-size: 11px; font-weight: bold; color: var(--syn-comment); }
+        .group .row input[type="checkbox"] { cursor: pointer; accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+        .reactive-group .row input[type="checkbox"] { accent-color: var(--reactive-accent); }
+        .info-box .dismiss { float: right; padding: 0 8px; margin: -2px 0 0 8px; background: transparent; border: none; font-size: 16px; line-height: 1.4; }
         .btn-accent { color: #000; background: var(--accent); border-color: var(--accent); }
         .btn-accent:hover { filter: brightness(1.2); }
         .btn-guide { color: var(--accent); border-color: var(--accent); background: var(--accent-glow); }
 
-        .zoom-controls { display: flex; align-items: center; gap: 5px; background: var(--bg); padding: 4px; border-radius: 6px; border: 1px solid var(--border); }
-        .zoom-controls button { border: none; background: transparent; padding: 4px 10px; }
+        .zoom-controls { display: flex; align-items: center; gap: 4px; }
+        .zoom-controls button { padding: 8px 12px; }
         .zoom-controls span { font-size: 14px; min-width: 40px; text-align: center; }
 
         .toggle-label { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; user-select: none; font-weight: bold;}
@@ -119,6 +125,10 @@
 
         /* --- SYNTAX HIGHLIGHTED CODE EDITOR --- */
         .code-header { padding: 10px 15px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; z-index: 10; gap: 10px;}
+        .export-bar { display: flex; align-items: center; gap: 10px; padding: 10px 15px; border-bottom: 1px solid var(--border); background: var(--surface); }
+        .rmk-out { display: none; flex: 1; flex-direction: column; min-height: 0; }
+        .rmk-out.active { display: flex; }
+        .rmk-help { margin: 0; padding: 8px 15px; font: 12px/1.5 sans-serif; border-bottom: 1px solid var(--border); background: var(--accent-glow); }
         .code-mode-switch { display: flex; gap: 4px; }
         .code-mode-switch .tab-btn { flex: none; padding: 6px 12px; font-size: 11px; border-radius: 4px; border-bottom: none; background: var(--bg); opacity: 0.7; }
         .code-mode-switch .tab-btn.active { background: var(--accent); color: #000; opacity: 1; }
@@ -179,53 +189,60 @@
 <body>
 
     <div class="toolbar">
-        <button onclick="toggleTheme()">🌗 Theme</button>
-        <span style="color: var(--border);">|</span>
-
-        <select id="hwSelect" aria-label="Keyboard layout" onchange="switchLayout()">
-            <option value="go60" selected>Go60</option>
-            <option value="ansi60">ANSI 60%</option>
-            <option value="corne">Corne</option>
-            <option value="voyager">ZSA Voyager</option>
-            <option value="glove80">Glove80</option>
-        </select>
-
-        <label class="toggle-label">
-            <input type="checkbox" id="showLabelsToggle" checked onchange="toggleLabels()"> Labels
-        </label>
-
-        <label class="toggle-label" title="Preview how the keyboard's LEDs look. An LED's light is about linear in its value, a screen's is about value^2.2, so dim parts of an effect glow on the keyboard but look black on screen. Only the picture changes: the exported code and scene are untouched.">
-            <input type="checkbox" id="ledResponseToggle" checked onchange="setLedResponse()"> ⌨️ LED glow
-        </label>
-        <input type="range" id="ledGammaRange" min="1.2" max="3" step="0.1" value="2.2" style="width:70px" aria-label="LED glow strength (gamma)" title="Gamma. 2.2 = LEDs driven linearly. Lower it if the preview glows more than your keyboard, raise it if less." oninput="setLedResponse()">
-
-        <div class="zoom-controls">
-            <button onclick="setZoom(-0.1)">-</button>
-            <span id="zoomDisplay">100%</span>
-            <button onclick="setZoom(0.1)">+</button>
-            <button onclick="resetZoom()">Reset</button>
+        <div class="group">
+            <span class="cap">Keyboard</span>
+            <div class="row">
+                <select id="hwSelect" aria-label="Keyboard layout" onchange="switchLayout()">
+                    <option value="go60" selected>Go60</option>
+                    <option value="ansi60">ANSI 60%</option>
+                    <option value="corne">Corne</option>
+                    <option value="voyager">ZSA Voyager</option>
+                    <option value="glove80">Glove80</option>
+                    <option value="orca-echo">Keychron Orca Echo</option>
+                </select>
+            </div>
         </div>
 
-        <span style="color: var(--border);">|</span>
-
-        <div class="channel-group">
-            <label class="toggle-label">
-                <input type="checkbox" id="ambientToggle" checked onchange="toggleChannel('ambient')"> 🌊 Ambient
-            </label>
-            <!-- Options are generated at load time from AMBIENT_PRESETS in effects-library.js — see populatePresetSelect(). -->
-            <select id="ambientPresetSelect" aria-label="Ambient effect" onchange="loadPreset('ambient')"></select>
+        <div class="group">
+            <span class="cap">Ambient effect</span>
+            <div class="row">
+                <input type="checkbox" id="ambientToggle" checked onchange="toggleChannel('ambient')" aria-label="Ambient effect on" title="Turn the ambient effect on or off">
+                <!-- Options are generated at load time from AMBIENT_PRESETS in effects-library.js — see populatePresetSelect(). -->
+                <select id="ambientPresetSelect" aria-label="Ambient effect" onchange="loadPreset('ambient')"></select>
+            </div>
         </div>
 
-        <div class="channel-group reactive-group">
-            <label class="toggle-label">
-                <input type="checkbox" id="reactiveToggle" checked onchange="toggleChannel('reactive')"> ⚡ Reactive
-            </label>
-            <!-- Options are generated at load time from REACTIVE_PRESETS in effects-library.js — see populatePresetSelect(). -->
-            <select id="reactivePresetSelect" aria-label="Reactive effect" onchange="loadPreset('reactive')"></select>
+        <div class="group reactive-group">
+            <span class="cap">Reactive effect</span>
+            <div class="row">
+                <input type="checkbox" id="reactiveToggle" checked onchange="toggleChannel('reactive')" aria-label="Reactive effect on" title="Turn the reactive effect on or off">
+                <!-- Options are generated at load time from REACTIVE_PRESETS in effects-library.js — see populatePresetSelect(). -->
+                <select id="reactivePresetSelect" aria-label="Reactive effect" onchange="loadPreset('reactive')"></select>
+            </div>
         </div>
 
-        <span style="color: var(--border);">|</span>
-        <button class="btn-guide" onclick="toggleGuide()">💡 AI Prompt Guides</button>
+        <div class="group">
+            <span class="cap">View</span>
+            <div class="row">
+                <label class="toggle-label">
+                    <input type="checkbox" id="showLabelsToggle" checked onchange="toggleLabels()"> Labels
+                </label>
+                <div class="zoom-controls">
+                    <button onclick="setZoom(-0.1)" aria-label="Zoom out">-</button>
+                    <span id="zoomDisplay">100%</span>
+                    <button onclick="setZoom(0.1)" aria-label="Zoom in">+</button>
+                    <button onclick="resetZoom()" title="Fit the keyboard to the preview">Fit</button>
+                </div>
+                <button onclick="toggleTheme()">Theme</button>
+            </div>
+        </div>
+
+        <div class="group">
+            <span class="cap">Help</span>
+            <div class="row">
+                <button class="btn-guide" onclick="toggleGuide()">AI prompt guides</button>
+            </div>
+        </div>
     </div>
 
     <div id="guideDrawer" class="prompt-drawer">
@@ -324,11 +341,9 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
 
         <div class="editor-panel" id="rightPanel">
             <div class="tabs">
-                <button class="tab-btn active" onclick="switchTab('visual')" id="tab-visual">🎛️ Visual Editor</button>
-                <button class="tab-btn" onclick="switchTab('code')" id="tab-code">💻 Code Editor</button>
-                <button class="tab-btn" onclick="switchTab('zmk')" id="tab-zmk">⚙️ ZMK Procedural</button>
-                <button class="tab-btn" style="color:#ff00aa" onclick="switchTab('moergo')" id="tab-moergo">🔥 Baked LUT (.dtsi)</button>
-                <button class="tab-btn" style="color:#00c8a0" onclick="switchTab('rmk')" id="tab-rmk">🧩 RMK</button>
+                <button class="tab-btn active" onclick="switchTab('visual')" id="tab-visual">Visual editor</button>
+                <button class="tab-btn" onclick="switchTab('code')" id="tab-code">Code editor</button>
+                <button class="tab-btn" onclick="switchTab('export')" id="tab-export">Export</button>
             </div>
 
             <div class="tab-content active" id="content-visual">
@@ -358,6 +373,15 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                 <div class="shader-error" id="shaderError-reactive" role="alert" hidden></div>
             </div>
 
+            <div class="tab-content" id="content-export">
+                <div class="export-bar">
+                    <span class="cap">Export to</span>
+                    <div class="code-mode-switch">
+                        <button class="tab-btn active" id="exp-rmk" onclick="switchExport('rmk')">RMK</button>
+                        <button class="tab-btn" id="exp-zmk" onclick="switchExport('zmk')">ZMK procedural</button>
+                        <button class="tab-btn" id="exp-moergo" onclick="switchExport('moergo')">ZMK baked LUT</button>
+                    </div>
+                </div>
             <div class="tab-content" id="content-zmk">
                 <div class="info-box">
                     <strong>⚙️ ZMK Procedural:</strong> Auto-calibrating C-Code for the <strong>Ambient</strong> layer only. Generates dynamic math directly in Zephyr. Save this code as <code>custom_rgb.c</code> in your ZMK config repository.
@@ -398,9 +422,15 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
             </div>
 
             <div class="tab-content" id="content-rmk">
-                <div class="info-box" style="border-left: 4px solid #00c8a0;">
-                    <strong>🧩 RMK:</strong> three outputs. <b>Effect code</b> (top) is the animated <b>Ambient</b> effect for <a href="https://github.com/moosylog/glide4rmk" target="_blank" rel="noopener">GLIDE4RMK</a>: paste it into its <i>Layout properties → RGB Studio</i> tab and it runs on the keyboard. It works for any board. <b>Scene</b> and <b>FX</b> (below) are TOML for moergo-config on <b>Glove80</b> and <b>Go60</b>: paste into <code>config/glove80.toml</code> or <code>config/go60.toml</code> (it needs a <code>[lighting]</code> section), then <code>just diff</code> and <code>just apply</code>. The scene is one still frame. That TOML is not effect code, so it does not go into GLIDE4RMK.
+                <div class="export-bar">
+                    <div class="code-mode-switch">
+                        <button class="tab-btn active" id="rmkbtn-code" onclick="switchRmkOut('code')">Effect code</button>
+                        <button class="tab-btn" id="rmkbtn-scene" onclick="switchRmkOut('scene')">Scene snapshot</button>
+                        <button class="tab-btn" id="rmkbtn-fx" onclick="switchRmkOut('fx')">PaletteFX</button>
+                    </div>
                 </div>
+                <p class="rmk-help" id="rmkHelp"></p>
+                <div class="rmk-out active" id="rmkout-code">
                 <div class="code-header">
                     <div class="bake-settings">Effect code for GLIDE4RMK · animated · Ambient only</div>
                     <button class="btn-accent" onclick="copyCode('rmkCodeCode', this)">📋 Copy Effect Code</button>
@@ -409,6 +439,8 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                     <textarea id="rmkCodeCode" spellcheck="false" readonly onscroll="syncSimpleScroll('rmkCodeCode', 'rmkCodePre')"></textarea>
                     <pre id="rmkCodePre" aria-hidden="true"><code id="rmkCodeHighlight" class="language-javascript"></code></pre>
                 </div>
+                </div>
+                <div class="rmk-out" id="rmkout-scene">
                 <div class="code-header" style="border-top: 1px solid var(--border);">
                     <div class="bake-settings">
                         Layer: <input type="number" id="rmk-layer" value="0" min="0" max="31" oninput="rmkGenerate()">
@@ -422,6 +454,8 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                     <textarea id="rmkSceneCode" spellcheck="false" readonly onscroll="syncSimpleScroll('rmkSceneCode', 'rmkScenePre')"></textarea>
                     <pre id="rmkScenePre" aria-hidden="true"><code id="rmkSceneHighlight" class="language-none"></code></pre>
                 </div>
+                </div>
+                <div class="rmk-out" id="rmkout-fx">
                 <div class="code-header" style="border-top: 1px solid var(--border);">
                     <div class="bake-settings">
                         FX: <select id="rmk-fx" aria-label="PaletteFX effect" onchange="rmkGenerate()"></select>
@@ -434,8 +468,9 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                     <textarea id="rmkFxCode" spellcheck="false" readonly onscroll="syncSimpleScroll('rmkFxCode', 'rmkFxPre')"></textarea>
                     <pre id="rmkFxPre" aria-hidden="true"><code id="rmkFxHighlight" class="language-none"></code></pre>
                 </div>
+                </div>
             </div>
-
+            </div>
         </div>
     </div>
 
@@ -750,45 +785,70 @@ function init() {
     requestAnimationFrame(draw);
 }
 
+function initDismissibleNotes() {
+    document.querySelectorAll('#content-zmk .info-box').forEach((box, i) => {
+        const key = 'rgbstudio.hideNote.' + i;
+        let hidden = false;
+        try { hidden = localStorage.getItem(key) === '1'; } catch (e) {}
+        if (hidden) { box.hidden = true; return; }
+        const b = document.createElement('button');
+        b.className = 'dismiss'; b.textContent = '×'; b.title = 'Hide this note'; b.setAttribute('aria-label', 'Hide this note');
+        b.onclick = () => { box.hidden = true; try { localStorage.setItem(key, '1'); } catch (e) {} };
+        box.prepend(b);
+    });
+}
+initDismissibleNotes();
 function copyPromptLegacy(btn) { copyPrompt('promptTextAmbient', btn); }
 function setZoom(amt) { zoomFactor = Math.max(0.2, Math.min(3.0, zoomFactor + amt)); document.getElementById("zoomDisplay").innerText = Math.round(zoomFactor * 100) + "%"; }
 function resetZoom() { zoomFactor = 1.0; document.getElementById("zoomDisplay").innerText = "100%"; }
 function toggleLabels() { showLabels = document.getElementById('showLabelsToggle').checked; }
 
-// Keyboard LED preview. What an LED emits is about linear in the value it is driven with; a screen pixel emits about
-// value^2.2. So an effect's dim parts (halos, floors, trails) glow clearly on the keyboard yet look black on screen.
-// With this on, the effect's light (over an unlit LED) is raised by value^(1/gamma) and then screen-blended with the key's
-// off colour. Display only: the exported effect code and scene snapshot never go through it.
-let ledGamma = 2.2;
-const LED_OFF = [0, 0, 0, 1];
-function setLedResponse() {
-    ledGamma = document.getElementById('ledResponseToggle').checked ? parseFloat(document.getElementById('ledGammaRange').value) || 2.2 : 1;
-    document.getElementById('ledGammaRange').disabled = ledGamma === 1;
-}
-function ledShown(lit, base) {
-    const out = [0, 0, 0, 1];
-    for (let j = 0; j < 3; j++) {
-        const emitted = 255 * Math.pow(clamp(lit[j], 0, 255) / 255, 1 / ledGamma);
-        out[j] = 255 - ((255 - base[j]) * (255 - emitted)) / 255;   // screen blend over the keycap
-    }
-    return out;
-}
 function toggleTheme() { document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
 function toggleGuide() { document.getElementById('guideDrawer').classList.toggle('open'); }
 function toggleChannel(name) { channels[name].enabled = document.getElementById(name + 'Toggle').checked; }
 
 function switchTab(tab) {
-    ['visual','code','zmk','moergo','rmk'].forEach(t => {
-        document.getElementById('tab-' + t).classList.remove('active');
-        document.getElementById('content-' + t).classList.remove('active');
+    ['visual','code','export'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+        document.getElementById('content-' + t).classList.toggle('active', t === tab);
     });
-    document.getElementById('tab-' + tab).classList.add('active');
-    document.getElementById('content-' + tab).classList.add('active');
-
     if (tab === 'code') syncEditor(currentCodeMode);
-    if (tab === 'zmk') syncSimpleEditor('zmkCodeCode', 'zmkHighlight');
-    if (tab === 'moergo') syncSimpleEditor('moergoCodeCode', 'moergoHighlight');
-    if (tab === 'rmk') rmkGenerate();
+    if (tab === 'export') switchExport(currentExport);
+}
+
+// Export: RMK first (the default); the ZMK outputs are one click away. The choice is remembered.
+let currentExport = 'rmk', currentRmkOut = 'code';
+try { currentExport = localStorage.getItem('rgbstudio.export') || 'rmk'; currentRmkOut = localStorage.getItem('rgbstudio.rmkOut') || 'code'; } catch (e) {}
+const RMK_HELP = {
+    code: 'The animated Ambient effect. Paste it into <a href="https://github.com/moosylog/glide4rmk" target="_blank" rel="noopener">GLIDE4RMK</a> under <i>Layout properties → RGB Studio</i>. It runs on the keyboard and works for any board.',
+    scene: 'One still frame as TOML for moergo-config (Glove80 and Go60). Add it to <code>config/glove80.toml</code> or <code>config/go60.toml</code> (it needs a <code>[lighting]</code> section), then run <code>just diff</code> and <code>just apply</code>. It is not effect code, so it does not go into GLIDE4RMK.',
+    fx: 'The closest built-in PaletteFX effect, as TOML for moergo-config (Glove80 and Go60). Add it to <code>config/glove80.toml</code> or <code>config/go60.toml</code>, then run <code>just diff</code> and <code>just apply</code>. It is not effect code, so it does not go into GLIDE4RMK.'
+};
+function switchExport(target) {
+    currentExport = target;
+    try { localStorage.setItem('rgbstudio.export', target); } catch (e) {}
+    ['rmk','zmk','moergo'].forEach(t => {
+        document.getElementById('exp-' + t).classList.toggle('active', t === target);
+        document.getElementById('content-' + t).classList.toggle('active', t === target);
+    });
+    if (target === 'zmk') syncSimpleEditor('zmkCodeCode', 'zmkHighlight');
+    if (target === 'moergo') syncSimpleEditor('moergoCodeCode', 'moergoHighlight');
+    if (target === 'rmk') switchRmkOut(currentRmkOut);
+}
+function switchRmkOut(out) {
+    currentRmkOut = out;
+    try { localStorage.setItem('rgbstudio.rmkOut', out); } catch (e) {}
+    ['code','scene','fx'].forEach(t => {
+        document.getElementById('rmkbtn-' + t).classList.toggle('active', t === out);
+        document.getElementById('rmkout-' + t).classList.toggle('active', t === out);
+    });
+    document.getElementById('rmkHelp').innerHTML = RMK_HELP[out];
+    rmkGenerate();
+}
+// Keep an open Export tab current when the keyboard or effect changes from the toolbar.
+function refreshExport() {
+    const tab = document.getElementById('content-export');
+    if (tab && tab.classList.contains('active')) switchExport(currentExport);
 }
 
 function switchCodeMode(mode) {
@@ -810,10 +870,10 @@ function switchLayout() {
     activeLayout.forEach((k, i) => {
         k.label = layoutLabels[i] || "";
         let w = k.w || 1; let h = k.h || 1;
-        // Glove80 and Go60 follow GLIDE4RMK, which measures the board by where each key's corners really are after
+        // Glove80, Go60 and Orca Echo are measured the way GLIDE4RMK does, which measures the board by where each key's corners really are after
         // rotation (and nx, ny are then taken from the key's unrotated top-left over that box). Other boards: as before.
         let pts = [[k.x, k.y], [k.x + w, k.y], [k.x + w, k.y + h], [k.x, k.y + h]];
-        if (k.r !== undefined && (hw === 'glove80' || hw === 'go60')) {
+        if (k.r !== undefined && (hw === 'glove80' || hw === 'go60' || hw === 'orca-echo')) {
             const th = k.r * Math.PI / 180, co = Math.cos(th), si = Math.sin(th);
             pts = pts.map(([px, py]) => { const dx = px - k.rx, dy = py - k.ry; return [k.rx + dx * co - dy * si, k.ry + dx * si + dy * co]; });
         }
@@ -839,6 +899,7 @@ function switchLayout() {
     // Positions are no longer valid for the old layout — drop any in-flight presses.
     activePresses = [];
     heldSources.clear();
+    refreshExport();
 }
 
 // --- 3. Physical Key + Pointer Capture (drives the Reactive channel) ---
@@ -893,7 +954,7 @@ function controlHasFocus() {
 let hintDismissed = false;
 function pressKey(idx, src, timeStampMs) {
     const k = activeLayout[idx];
-    if (!k || k.isRound) return;
+    if (!k || k.isRound || k.isAddon) return;
     if (!hintDismissed) { hintDismissed = true; const h = document.querySelector('.capture-hint'); if (h) h.classList.add('hide'); }
     let set = heldSources.get(idx);
     if (!set) heldSources.set(idx, set = new Set());
@@ -930,7 +991,7 @@ function hitTestKey(px, py) {
     const ly = (py - view.offsetY) / view.U + layoutBounds.minY;
     for (let i = activeLayout.length - 1; i >= 0; i--) {
         const k = activeLayout[i];
-        if (k.isRound) continue;
+        if (k.isRound || k.isAddon) continue;
         let x = lx, y = ly;
         if (k.r !== undefined) {
             const th = -k.r * Math.PI / 180, vx = lx - k.rx, vy = ly - k.ry;
@@ -1088,7 +1149,7 @@ function draw(time) {
         activePresses = activePresses.filter(p => p.releaseTime === null || (t - p.releaseTime) <= maxAge);
     }
 
-    const padding = 2;
+    const padding = 0.6;
     const U = Math.min(view.w / (layoutBounds.width + padding), view.h / (layoutBounds.height + padding)) * zoomFactor;
     const offsetX = (view.w - (layoutBounds.width * U)) / 2;
     const offsetY = (view.h - (layoutBounds.height * U)) / 2;
@@ -1103,15 +1164,14 @@ function draw(time) {
 
         // Layering: dark/light base -> ambient -> reactive, each alpha-composited
         // over what's below (so translucent ambient effects behave like real LEDs).
-        let layer = ledGamma > 1 ? LED_OFF : base;   // LED preview: effects are composited over an unlit LED, then shown via ledShown()
-        if (!k.isRound) {
+        let layer = base;
+        if (!k.isRound && !k.isAddon) {
             if (ach.enabled && ach.shaderFn) {
                 try { layer = over(parseCSSColor(ach.shaderFn(nx, ny, t, ach.params)), layer); }
                 catch (e) { reportRuntimeError('ambient', e); }
             }
             if (rch.enabled && rch.shaderFn) layer = renderReactiveKey(i, k, nx, ny, t, layer, scale, unit);
         }
-        if (ledGamma > 1) layer = ledShown(layer, base);
         const color = `rgb(${Math.round(layer[0])}, ${Math.round(layer[1])}, ${Math.round(layer[2])})`;
 
         ctx.save();
@@ -1132,12 +1192,13 @@ function draw(time) {
         ctx.fillStyle = color;
         ctx.fill();
 
-        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.3)';
+        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.35)';
         ctx.lineWidth = 2;
         ctx.stroke();
 
         if (showLabels && k.label && zoomFactor > 0.5) {
-            ctx.fillStyle = isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)";
+            const lum = (0.299 * layer[0] + 0.587 * layer[1] + 0.114 * layer[2]) / 255;
+            ctx.fillStyle = lum > 0.5 ? "rgba(0,0,0,0.85)" : lum > 0.12 ? "rgba(255,255,255,0.9)" : (isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.6)");
             ctx.font = `bold ${U * 0.25}px "JetBrains Mono", sans-serif`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
@@ -1189,6 +1250,7 @@ function loadPreset(channelName) {
     ch.editorEl.value = code;
     syncEditor(channelName);
     compileChannel(channelName, true);
+    refreshExport();
 }
 
 function compileChannel(channelName, isPresetLoad = false) {
@@ -1521,8 +1583,9 @@ function bakeAnimation(silent = false) {
     syncSimpleEditor('moergoCodeCode', 'moergoHighlight');
 
     if (!silent) {
-        document.getElementById('tab-moergo').innerText = "🔥 BAKED!";
-        setTimeout(()=> document.getElementById('tab-moergo').innerText = "🔥 Baked LUT (.dtsi)", 1500);
+        const bakeTab = document.getElementById('exp-moergo');
+        bakeTab.innerText = "Baked ✓";
+        setTimeout(() => bakeTab.innerText = "ZMK baked LUT", 1500);
     }
 }
 
