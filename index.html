@@ -497,7 +497,12 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                 <p class="rmk-help" id="rmkHelp"></p>
                 <div class="rmk-out active" id="rmkout-code">
                 <div class="code-header">
-                    <div class="bake-settings">Effect code <span class="fit-sub">Ambient effect · works for any board</span></div>
+                    <div class="bake-settings">Effect code <span class="fit-sub" id="rmkCodeSub">Ambient effect · works for any board</span>
+                        <select id="rmkCodeWhich" aria-label="Which effect code to show" onchange="rmkSetWhich(this.value)" title="Which effect's code to show and copy. Reactive code does not run in GLIDE4RMK yet.">
+                            <option value="ambient">Ambient</option>
+                            <option value="reactive">Reactive (Studio only)</option>
+                            <option value="both">Ambient + Reactive</option>
+                        </select></div>
                     <button class="btn-accent" onclick="copyCode('rmkCodeCode', this)">📋 Copy Effect Code</button>
                 </div>
                 <div class="fit-check" id="fitCheck">
@@ -927,7 +932,7 @@ function switchTab(tab) {
 let currentExport = 'rmk', currentRmkOut = 'code';
 try { currentExport = localStorage.getItem('rgbstudio.export') || 'rmk'; currentRmkOut = localStorage.getItem('rgbstudio.rmkOut') || 'code'; } catch (e) {}
 const RMK_HELP = {
-    code: 'Copy the code below, then paste it into <a href="https://github.com/moosylog/glide4rmk" target="_blank" rel="noopener">GLIDE4RMK</a> under <i>Layout properties → RGB Studio</i>. Pick your keyboard\'s firmware below: the board shows how it will look.',
+    code: 'Copy the code below, then paste it into <a href="https://github.com/moosylog/glide4rmk" target="_blank" rel="noopener">GLIDE4RMK</a> under <i>Layout properties → RGB Studio</i>. Pick your keyboard\'s firmware below: the board shows how it will look. GLIDE4RMK only runs Ambient code for now; the Reactive code can be shown too, but it is for Studio.',
     scene: 'One still frame as TOML for moergo-config (Glove80 and Go60). Add it to <code>config/glove80.toml</code> or <code>config/go60.toml</code> (it needs a <code>[lighting]</code> section), then run <code>just diff</code> and <code>just apply</code>. It is not effect code, so it does not go into GLIDE4RMK.',
     fx: 'The closest built-in PaletteFX effect, as TOML for moergo-config (Glove80 and Go60). Add it to <code>config/glove80.toml</code> or <code>config/go60.toml</code>, then run <code>just diff</code> and <code>just apply</code>. It is not effect code, so it does not go into GLIDE4RMK.'
 };
@@ -2195,17 +2200,45 @@ const rmkLabel = (id) => { const o = document.getElementById(id).selectedOptions
 
 function rmkSetOut(id, hlId, text) { document.getElementById(id).value = text; syncSimpleEditor(id, hlId); }
 
-// Effect code for GLIDE4RMK: the Ambient editor's text as it stands. Slider values are kept in its CONFIG block
-// (updateCodeEditorConfig), so the copy carries the current settings. Board-independent: it only uses nx, ny, t.
-function rmkEffectCode() {
-    const ch = channels.ambient;
+// Effect code for GLIDE4RMK: the editor text as it stands. Slider values are kept in its CONFIG block
+// (updateCodeEditorConfig), so the copy carries the current settings. Board-independent: it only uses nx, ny, t
+// (Reactive code also reads `reactive`). Ambient is the default; Reactive can be shown too, but GLIDE4RMK
+// does not run it yet and rejects it on paste, so it is labelled as Studio-only.
+let rmkWhich = 'ambient';
+try { rmkWhich = localStorage.getItem('rgbstudio.rmkWhich') || 'ambient'; } catch (e) {}
+function rmkSetWhich(v) {
+    rmkWhich = ['ambient', 'reactive', 'both'].includes(v) ? v : 'ambient';
+    try { localStorage.setItem('rgbstudio.rmkWhich', rmkWhich); } catch (e) {}
+    rmkGenerate();
+}
+function rmkChannelCode(name) {
+    const ch = channels[name], label = name === 'ambient' ? 'Ambient' : 'Reactive';
     const code = ch.editorEl ? ch.editorEl.value.trim() : '';
-    if (!code) return '// There is no Ambient effect to export. Pick one in the Visual Editor first.\n';
-    if (ch.errorMsg) return '// The Ambient code has an error, so it is not exported: ' + String(ch.errorMsg).replace(/\s+/g, ' ') + '\n';
-    return '// Paste into GLIDE4RMK: Layout properties -> RGB Studio. Ambient only: Reactive effects do not run on the keyboard.\n' + code + '\n';
+    if (!code) return '// There is no ' + label + ' effect to export. Pick one in the Visual Editor first.\n';
+    if (ch.errorMsg) return '// The ' + label + ' code has an error, so it is not exported: ' + String(ch.errorMsg).replace(/\s+/g, ' ') + '\n';
+    return code + '\n';
+}
+function rmkEffectCode() {
+    const ambientHead = '// Paste into GLIDE4RMK: Layout properties -> RGB Studio.\n';
+    const reactiveHead = '// REACTIVE effect (answers key presses). GLIDE4RMK does not run Reactive effects yet and rejects this code on paste.\n'
+        + '// It is shown here so you can copy it, keep it, or use it once the keyboard side supports key presses.\n';
+    if (rmkWhich === 'reactive') return reactiveHead + rmkChannelCode('reactive');
+    if (rmkWhich === 'both') {
+        const bar = '// ' + '='.repeat(70) + '\n';
+        return '// Two effects below. Paste only the AMBIENT one into GLIDE4RMK (it rejects Reactive code for now).\n'
+            + bar + '// 1. AMBIENT\n' + bar + rmkChannelCode('ambient')
+            + '\n' + bar + '// 2. REACTIVE (Studio only for now)\n' + bar + rmkChannelCode('reactive');
+    }
+    return ambientHead + '// Ambient only. Reactive effects are not included: pick "Reactive" or "Ambient + Reactive" above to show them.\n' + rmkChannelCode('ambient');
 }
 
 function rmkGenerate() {
+    const whichEl = document.getElementById('rmkCodeWhich');
+    if (whichEl) whichEl.value = rmkWhich;
+    const subEl = document.getElementById('rmkCodeSub');
+    if (subEl) subEl.textContent = rmkWhich === 'reactive' ? 'Reactive effect · Studio only for now' : rmkWhich === 'both' ? 'Ambient + Reactive · only Ambient works in GLIDE4RMK' : 'Ambient effect · works for any board';
+    const fitEl = document.getElementById('fitCheck');
+    if (fitEl) fitEl.style.display = rmkWhich === 'reactive' ? 'none' : '';
     rmkSetOut('rmkCodeCode', 'rmkCodeHighlight', rmkEffectCode());
     const sel = document.getElementById('rmk-fx');
     if (!sel.options.length) {
