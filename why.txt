@@ -1,0 +1,26 @@
+Short version: Studio runs your effect as code, but the keyboard can only play simple stored lights. So the keyboard copies the effect as closely as it can, and that copy is never exact.
+
+In Studio
+
+The effect is a small program that runs live in your browser.
+Every key's colour is recalculated many times a second, from its position on the board and the current time.
+It can do anything: sweeps, waves, any colour at any moment. It can also react to key presses.
+
+On the keyboard
+
+The keyboard doesn't run that program. Each key only gets one tiny stored light: a solid colour, a blink, or a "breathe" (fade up and down in a single colour).
+Your app plays the Studio effect for one loop and records what each key does. It then fits the closest breathe to each key:
+it picks the brightest colour that key reaches,
+it picks the timing so the key peaks at the same moment,
+it treats a key that barely changes as solid.
+Keys that stay almost dark are switched off.
+
+Why it looks so different
+
+A rainbow or a moving sweep changes colour over time. A breathe can only fade one colour in and out, so the colour shifts get lost.
+A smooth wave becomes a pattern of keys fading in and out at slightly different times. It's similar in feel but not the same picture.
+Reactive effects (ones that respond to your typing) can't be stored at all. They only work in Studio.
+
+Rule of thumb: effects that are mostly "pulse of one colour moving across the board" translate well. Effects that depend on changing hues or key presses translate badly.
+
+Your code also calculates a "fidelity" score (0 to 1) for how close the keyboard version gets to the Studio one. A low score means the effect is the kind the keyboard can't reproduce well.
