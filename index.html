@@ -194,6 +194,11 @@
             <input type="checkbox" id="showLabelsToggle" checked onchange="toggleLabels()"> Labels
         </label>
 
+        <label class="toggle-label" title="Preview how the keyboard's LEDs look. An LED's light is about linear in its value, a screen's is about value^2.2, so dim parts of an effect glow on the keyboard but look black on screen. Only the picture changes: the exported code and scene are untouched.">
+            <input type="checkbox" id="ledResponseToggle" checked onchange="setLedResponse()"> ⌨️ LED glow
+        </label>
+        <input type="range" id="ledGammaRange" min="1.2" max="3" step="0.1" value="2.2" style="width:70px" aria-label="LED glow strength (gamma)" title="Gamma. 2.2 = LEDs driven linearly. Lower it if the preview glows more than your keyboard, raise it if less." oninput="setLedResponse()">
+
         <div class="zoom-controls">
             <button onclick="setZoom(-0.1)">-</button>
             <span id="zoomDisplay">100%</span>
@@ -259,6 +264,7 @@ CONFIG*/
 - Use `params.speed` or `params.color` inside your code.
 - End your code by returning a valid CSS color string (e.g., `rgba(r,g,b,a)`, `hsl(h,s,l)`, `rgb(r,g,b)`, or hex), or return 'transparent' to leave the key unlit.
 - Helper functions can be defined at the bottom.
+- This runs on real keyboard LEDs, where even dim values (a few percent lightness or alpha) glow clearly. Avoid low "floor" or halo values: for keys that should be off, return 'transparent' or fully black, and make glows fall to zero quickly (for example `Math.max(0.0, 1.0 - d / width)`).
 
 ### 🎯 MY REQUEST
 I want an ambient effect that looks like: [INSERT EFFECT]</pre>
@@ -393,9 +399,17 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
 
             <div class="tab-content" id="content-rmk">
                 <div class="info-box" style="border-left: 4px solid #00c8a0;">
-                    <strong>🧩 RMK (moergo-config):</strong> runtime lighting for <b>Glove80</b> and <b>Go60</b>. Paste into <code>config/glove80.toml</code> or <code>config/go60.toml</code> (it needs a <code>[lighting]</code> section), then <code>just diff</code> and <code>just apply</code>. No firmware flash. RMK has no LUT or C hook, so animation stays in PaletteFX.
+                    <strong>🧩 RMK:</strong> three outputs. <b>Effect code</b> (top) is the animated <b>Ambient</b> effect for <a href="https://github.com/moosylog/glide4rmk" target="_blank" rel="noopener">GLIDE4RMK</a>: paste it into its <i>Layout properties → RGB Studio</i> tab and it runs on the keyboard. It works for any board. <b>Scene</b> and <b>FX</b> (below) are TOML for moergo-config on <b>Glove80</b> and <b>Go60</b>: paste into <code>config/glove80.toml</code> or <code>config/go60.toml</code> (it needs a <code>[lighting]</code> section), then <code>just diff</code> and <code>just apply</code>. The scene is one still frame. That TOML is not effect code, so it does not go into GLIDE4RMK.
                 </div>
                 <div class="code-header">
+                    <div class="bake-settings">Effect code for GLIDE4RMK · animated · Ambient only</div>
+                    <button class="btn-accent" onclick="copyCode('rmkCodeCode', this)">📋 Copy Effect Code</button>
+                </div>
+                <div class="code-wrapper">
+                    <textarea id="rmkCodeCode" spellcheck="false" readonly onscroll="syncSimpleScroll('rmkCodeCode', 'rmkCodePre')"></textarea>
+                    <pre id="rmkCodePre" aria-hidden="true"><code id="rmkCodeHighlight" class="language-javascript"></code></pre>
+                </div>
+                <div class="code-header" style="border-top: 1px solid var(--border);">
                     <div class="bake-settings">
                         Layer: <input type="number" id="rmk-layer" value="0" min="0" max="31" oninput="rmkGenerate()">
                         t (s): <input type="number" id="rmk-t" value="0" min="0" step="0.1" oninput="rmkGenerate()">
@@ -740,6 +754,25 @@ function copyPromptLegacy(btn) { copyPrompt('promptTextAmbient', btn); }
 function setZoom(amt) { zoomFactor = Math.max(0.2, Math.min(3.0, zoomFactor + amt)); document.getElementById("zoomDisplay").innerText = Math.round(zoomFactor * 100) + "%"; }
 function resetZoom() { zoomFactor = 1.0; document.getElementById("zoomDisplay").innerText = "100%"; }
 function toggleLabels() { showLabels = document.getElementById('showLabelsToggle').checked; }
+
+// Keyboard LED preview. What an LED emits is about linear in the value it is driven with; a screen pixel emits about
+// value^2.2. So an effect's dim parts (halos, floors, trails) glow clearly on the keyboard yet look black on screen.
+// With this on, the effect's light (over an unlit LED) is raised by value^(1/gamma) and then screen-blended with the key's
+// off colour. Display only: the exported effect code and scene snapshot never go through it.
+let ledGamma = 2.2;
+const LED_OFF = [0, 0, 0, 1];
+function setLedResponse() {
+    ledGamma = document.getElementById('ledResponseToggle').checked ? parseFloat(document.getElementById('ledGammaRange').value) || 2.2 : 1;
+    document.getElementById('ledGammaRange').disabled = ledGamma === 1;
+}
+function ledShown(lit, base) {
+    const out = [0, 0, 0, 1];
+    for (let j = 0; j < 3; j++) {
+        const emitted = 255 * Math.pow(clamp(lit[j], 0, 255) / 255, 1 / ledGamma);
+        out[j] = 255 - ((255 - base[j]) * (255 - emitted)) / 255;   // screen blend over the keycap
+    }
+    return out;
+}
 function toggleTheme() { document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
 function toggleGuide() { document.getElementById('guideDrawer').classList.toggle('open'); }
 function toggleChannel(name) { channels[name].enabled = document.getElementById(name + 'Toggle').checked; }
@@ -777,8 +810,14 @@ function switchLayout() {
     activeLayout.forEach((k, i) => {
         k.label = layoutLabels[i] || "";
         let w = k.w || 1; let h = k.h || 1;
-        minX = Math.min(minX, k.x); maxX = Math.max(maxX, k.x + w);
-        minY = Math.min(minY, k.y); maxY = Math.max(maxY, k.y + h);
+        // Glove80 and Go60 follow GLIDE4RMK, which measures the board by where each key's corners really are after
+        // rotation (and nx, ny are then taken from the key's unrotated top-left over that box). Other boards: as before.
+        let pts = [[k.x, k.y], [k.x + w, k.y], [k.x + w, k.y + h], [k.x, k.y + h]];
+        if (k.r !== undefined && (hw === 'glove80' || hw === 'go60')) {
+            const th = k.r * Math.PI / 180, co = Math.cos(th), si = Math.sin(th);
+            pts = pts.map(([px, py]) => { const dx = px - k.rx, dy = py - k.ry; return [k.rx + dx * co - dy * si, k.ry + dx * si + dy * co]; });
+        }
+        for (const [px, py] of pts) { minX = Math.min(minX, px); maxX = Math.max(maxX, px); minY = Math.min(minY, py); maxY = Math.max(maxY, py); }
     });
     layoutBounds = { minX, maxX, minY, maxY, width: maxX - minX, height: maxY - minY };
     resetZoom();
@@ -1064,7 +1103,7 @@ function draw(time) {
 
         // Layering: dark/light base -> ambient -> reactive, each alpha-composited
         // over what's below (so translucent ambient effects behave like real LEDs).
-        let layer = base;
+        let layer = ledGamma > 1 ? LED_OFF : base;   // LED preview: effects are composited over an unlit LED, then shown via ledShown()
         if (!k.isRound) {
             if (ach.enabled && ach.shaderFn) {
                 try { layer = over(parseCSSColor(ach.shaderFn(nx, ny, t, ach.params)), layer); }
@@ -1072,6 +1111,7 @@ function draw(time) {
             }
             if (rch.enabled && rch.shaderFn) layer = renderReactiveKey(i, k, nx, ny, t, layer, scale, unit);
         }
+        if (ledGamma > 1) layer = ledShown(layer, base);
         const color = `rgb(${Math.round(layer[0])}, ${Math.round(layer[1])}, ${Math.round(layer[2])})`;
 
         ctx.save();
@@ -1521,14 +1561,25 @@ const rmkLabel = (id) => { const o = document.getElementById(id).selectedOptions
 
 function rmkSetOut(id, hlId, text) { document.getElementById(id).value = text; syncSimpleEditor(id, hlId); }
 
+// Effect code for GLIDE4RMK: the Ambient editor's text as it stands. Slider values are kept in its CONFIG block
+// (updateCodeEditorConfig), so the copy carries the current settings. Board-independent: it only uses nx, ny, t.
+function rmkEffectCode() {
+    const ch = channels.ambient;
+    const code = ch.editorEl ? ch.editorEl.value.trim() : '';
+    if (!code) return '// There is no Ambient effect to export. Pick one in the Visual Editor first.\n';
+    if (ch.errorMsg) return '// The Ambient code has an error, so it is not exported: ' + String(ch.errorMsg).replace(/\s+/g, ' ') + '\n';
+    return '// Paste into GLIDE4RMK: Layout properties -> RGB Studio. Ambient only: Reactive effects do not run on the keyboard.\n' + code + '\n';
+}
+
 function rmkGenerate() {
+    rmkSetOut('rmkCodeCode', 'rmkCodeHighlight', rmkEffectCode());
     const sel = document.getElementById('rmk-fx');
     if (!sel.options.length) {
         sel.innerHTML = '<option value="auto">Auto (closest)</option>' + RMK_EFFECTS.map(e => `<option>${e}</option>`).join('');
     }
     const hw = document.getElementById('hwSelect').value, tbl = RMK_LEDS[hw];
     if (!tbl) {
-        const msg = '# RMK export covers Glove80 and Go60. Pick one of them in the toolbar.';
+        const msg = '# The scene and FX TOML cover Glove80 and Go60. Pick one of them in the toolbar. (The effect code above works for any board.)';
         rmkSetOut('rmkSceneCode', 'rmkSceneHighlight', msg); rmkSetOut('rmkFxCode', 'rmkFxHighlight', msg);
         return;
     }

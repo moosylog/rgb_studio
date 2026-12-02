@@ -143,14 +143,25 @@ These two only work for the **Ambient** layer right now. **Reactive** (key-press
 
 ## 🧩 Exporting for RMK (Glove80 / Go60)
 
-The **🧩 RMK** tab writes runtime lighting TOML for the [moergo-config](https://github.com/colonelpanic8/moergo-rmk) workflow. It is enabled for Glove80 and Go60 only (pick one in the toolbar).
+The **🧩 RMK** tab has three outputs. The first is for [GLIDE4RMK](https://github.com/moosylog/glide4rmk); the other two write runtime lighting TOML for the [moergo-config](https://github.com/colonelpanic8/moergo-rmk) workflow and are enabled for Glove80 and Go60 only (pick one in the toolbar).
 
+- **Effect code (GLIDE4RMK)** — the **Ambient** effect as it stands in the Code Editor, with your current slider values in its `/*CONFIG … CONFIG*/` block. Copy it and paste it into GLIDE4RMK's *Layout properties → RGB Studio* tab. It is animated and runs on the keyboard, and it is the same for every board. Reactive effects are not included: they need key presses, which the keyboard's effect program does not receive. All the built-in Ambient presets work; custom code has to stay inside the JavaScript subset GLIDE4RMK compiles (it names the construct it cannot handle). The two TOML outputs below are not effect code, so they do not go into GLIDE4RMK.
 - **Scene snapshot** — renders the current **Ambient** effect at a chosen time `t` and writes one `[[lighting.scene]]` cell per LED (`led = N`, `color = "#rrggbb"`) for the layer you pick. It is a still frame: RMK has no baked-LUT or procedural hook. Paste it into `config/glove80.toml` or `config/go60.toml` (they need a `[lighting]` section), then run `just diff` and `just apply`. No firmware flash.
 - **PaletteFX settings** — picks the closest compiled PaletteFX effect for the current Reactive (or Ambient) preset and writes `[lighting.effects]` plus parameters. Only some presets have a match; the output says how close it is. Effect and parameter names are checked by the keyboard when you run `just diff`.
 
 **RMK-named effects in the dropdowns:** 🌧️ RMK Rain (Ambient) and ✚ RMK Crosshair, ☄️ RMK Comet, 🍂 RMK Keyfall (Reactive). Their sliders use the PaletteFX parameter names and defaults from moergo-config, so the PaletteFX export writes your slider values straight into `[lighting.effects.params.*]`. The visuals are approximations built from the parameter names and the config comments, not a port of the firmware code, so they may not match the keyboard exactly. Ripple, Shockwave, Vortex and Reactive have no look-alike yet.
 
 The LED table (`RMK_LEDS` in `keyboard-layouts.js`) maps each key in `GEO` order to its matrix position and RMK LED id. It was generated from the firmware TOMLs in moergo-config.
+
+---
+
+## 🎯 Matching GLIDE4RMK (what the preview now assumes)
+
+GLIDE4RMK's keyboard is the reference, so Studio's preview follows it:
+
+- **Key positions (Glove80, Go60).** The key positions in `keyboard-layouts.js` are GLIDE4RMK's drawing: each key's centre, rotated about itself, with the Go60 trackpads as round keys. `nx` and `ny` are measured over the box that contains every key *after* rotation, exactly as GLIDE4RMK does, so an effect gets the same `nx`/`ny` here as on the keyboard. (Before this change Studio drew the thumb clusters elsewhere and measured the board 6.5 tall instead of 8.15 on Glove80, so anything using `ny` looked different on the keyboard.) Other boards are unchanged.
+- **⌨️ LED glow (toolbar).** An LED's light is roughly linear in the value it is driven with; a screen pixel is roughly value^2.2. So the dim parts of an effect (halos, floors, trails) glow clearly on the keyboard but look black on a screen, and more keys seem to stay on. With **⌨️ LED glow** on, the preview raises dim values the way the LEDs do. The slider is the gamma (2.2 = linear LEDs): lower it if the preview glows more than your keyboard, raise it if less. Only the picture changes; the exported effect code and scene snapshot are never touched. Untick it for the old plain-screen look.
+- **Writing effects for LEDs.** Avoid low floor or halo values; let glows reach zero quickly. The Ambient AI prompt now says so.
 
 ---
 
