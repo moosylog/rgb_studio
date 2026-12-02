@@ -264,69 +264,288 @@ const DARK = 8;
 export interface StudioLights {
   /** Each lit key's light, by LED; unlit keys are left out. */
   cells: Array<{ led: number; effect: LightingEffect }>;
-  /** How close the keyboard comes to the effect, 0–1. */
+  /** How close the keyboard comes to the effect, 0–1: the plain average colour difference. */
   fidelity: number;
+  /** How much of the effect's light the keyboard keeps, 0–1: light shared over light either shows.
+   *  A mostly dark effect cannot score well by showing nothing, as it can in `fidelity`. */
+  kept: number;
 }
 
-function fidelityOf(keys: readonly StudioKey[], frames: readonly StudioFrame[], lights: Map<number, LightingEffect>, frameMs: number): number {
-  if (frames.length === 0 || keys.length === 0) return 1;
+type Rgb = [number, number, number];
+type Light =
+  | { kind: "solid"; c: Rgb }
+  | { kind: "blink"; c: Rgb; period: number; phase: number; duty: number }
+  | { kind: "breathe"; c: Rgb; period: number; phase: number };
+
+const asRgb = ({ r, g, b }: LightingRgb8): Rgb => [r, g, b];
+const toRgb8 = ([r, g, b]: Rgb): LightingRgb8 => ({ r, g, b });
+
+/** What the keyboard shows at `tMs` for one light, as colours. */
+function shownAt(light: Light | null, tMs: number): Rgb {
+  if (!light) return [0, 0, 0];
+  if (light.kind === "solid") return light.c;
+  if (light.kind === "blink") return (tMs + light.phase) % light.period < (light.period * Math.min(light.duty, 100)) / 100 ? light.c : [0, 0, 0];
+  const level = breatheLevel(light.period, light.phase, tMs);
+  return [Math.floor((light.c[0] * level) / 255), Math.floor((light.c[1] * level) / 255), Math.floor((light.c[2] * level) / 255)];
+}
+
+function toEffect(light: Light): LightingEffect {
+  if (light.kind === "solid") return { Solid: { color: toRgb8(light.c) } };
+  if (light.kind === "blink") return { Blink: { color: toRgb8(light.c), period_ms: light.period, phase_ms: light.phase, duty: light.duty } };
+  return { Breathe: { color: toRgb8(light.c), period_ms: light.period, phase_ms: light.phase, step_ms: DEFAULT_TIMING.stepMs } };
+}
+
+/** Light shared with the effect over light either shows, and the plain colour difference, for lights over frames. */
+function compare(lights: ReadonlyArray<Light | null>, frames: readonly Rgb[][], times: readonly number[]): { kept: number; fidelity: number } {
+  let shared = 0;
+  let either = 0;
   let error = 0;
-  frames.forEach((frame, index) => {
-    keys.forEach((key, k) => {
-      const shown = lightAt(lights.get(key.led) ?? null, index * frameMs);
-      error += Math.abs(shown.r - frame[k].r) + Math.abs(shown.g - frame[k].g) + Math.abs(shown.b - frame[k].b);
+  let count = 0;
+  frames.forEach((frame, f) => {
+    lights.forEach((light, k) => {
+      const want = frame[k];
+      const shown = shownAt(light, times[f]);
+      for (let ch = 0; ch < 3; ch++) {
+        shared += Math.min(want[ch], shown[ch]);
+        either += Math.max(want[ch], shown[ch]);
+        error += Math.abs(want[ch] - shown[ch]);
+        count++;
+      }
     });
   });
-  return Math.max(0, 1 - error / (frames.length * keys.length * 3 * 255));
+  return { kept: either > 0 ? shared / either : 1, fidelity: count > 0 ? Math.max(0, 1 - error / (count * 255)) : 1 };
 }
 
-function result(keys: readonly StudioKey[], frames: readonly StudioFrame[], lights: Map<number, LightingEffect>, frameMs: number): StudioLights {
-  return {
-    cells: keys.filter((key) => lights.has(key.led)).map((key) => ({ led: key.led, effect: lights.get(key.led) as LightingEffect })),
-    fidelity: fidelityOf(keys, frames, lights, frameMs),
-  };
+function result(keys: readonly StudioKey[], lights: ReadonlyArray<Light | null>, frames: readonly Rgb[][], times: readonly number[]): StudioLights {
+  const cells: StudioLights["cells"] = [];
+  keys.forEach((key, k) => {
+    const light = lights[k];
+    if (light) cells.push({ led: key.led, effect: toEffect(light) });
+  });
+  return { cells, ...compare(lights, frames, times) };
 }
 
 /** One frame as solid colours. */
 export function stillLights(keys: readonly StudioKey[], frame: StudioFrame): StudioLights {
-  const lights = new Map<number, LightingEffect>();
-  keys.forEach((key, k) => {
-    if (luma(frame[k]) >= DARK) lights.set(key.led, { Solid: { color: frame[k] } });
-  });
-  return result(keys, [frame], lights, 0);
+  const lights: Array<Light | null> = keys.map((_, k) => (luma(frame[k]) >= DARK ? { kind: "solid", c: asRgb(frame[k]) } : null));
+  return result(keys, lights, [frame.map(asRgb)], [0]);
 }
 
-/** One loop of the effect, `frames` evenly spread over `periodMs`, as each key
- *  breathing in its brightest colour with its peak where the effect's is. A key
- *  that hardly changes stays solid. */
-export function breathingLights(keys: readonly StudioKey[], frames: readonly StudioFrame[], periodMs: number): StudioLights {
-  const period = Math.max(100, Math.round(periodMs));
-  const frameMs = period / Math.max(1, frames.length);
-  const lights = new Map<number, LightingEffect>();
-  keys.forEach((key, k) => {
-    const series = frames.map((frame) => frame[k]);
-    const levels = series.map(luma);
-    const top = Math.max(...levels);
-    if (top < DARK) return;
-    const brightest = series[levels.indexOf(top)];
-    if (top - Math.min(...levels) < top * 0.15) {
-      const mean = (channel: "r" | "g" | "b") => Math.round(series.reduce((sum, c) => sum + c[channel], 0) / series.length);
-      lights.set(key.led, { Solid: { color: { r: mean("r"), g: mean("g"), b: mean("b") } } });
-      return;
-    }
-    // The peak's place in the loop from the first harmonic, steadier than the brightest frame.
-    let re = 0;
-    let im = 0;
-    levels.forEach((level, i) => {
-      const angle = (2 * Math.PI * i) / levels.length;
-      re += level * Math.cos(angle);
-      im += level * Math.sin(angle);
-    });
-    const peakMs = ((Math.atan2(im, re) / (2 * Math.PI)) * period + period) % period;
-    const phase = Math.round((period / 2 - peakMs + period) % period);
-    lights.set(key.led, {
-      Breathe: { color: brightest, period_ms: period, phase_ms: phase, step_ms: DEFAULT_TIMING.stepMs },
-    });
+// ---- Fitting one loop of the effect to lights a layer can store -------------------------------------
+
+/** Peak positions tried per Breathe, and start positions and on-shares per Blink. */
+const BREATHE_PHASES = 120;
+const BLINK_PHASES = 60;
+const DUTIES = [5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90];
+/** A steady light wins when it keeps this much (0–1) of what the best animated light keeps. */
+const SOLID_MARGIN = 0.03;
+/** A Blink must keep this much more than a Breathe to be chosen: its edges are hard. */
+const BLINK_MARGIN = 0.06;
+/** A key may repeat its own pattern up to this many times per loop, with a light of a shorter period. */
+const MAX_REPEATS = 6;
+/** A key repeats m times when its loop shifted by 1/m of it keeps this much (0–1) of itself. */
+const REPEAT_LIKE = 0.8;
+const MIN_LIGHT_MS = 100;
+/** A found loop is rounded to a multiple of this when that moves it by at most ROUND_MAX, so that 2 to 6
+ *  repeats divide it exactly and lights of different periods never drift apart. */
+const ROUND_MS = 60;
+const ROUND_MAX = 0.01;
+
+/** The period lights play a loop of `found` ms in. */
+export function playPeriodMs(found: number): number {
+  const rounded = Math.round(found / ROUND_MS) * ROUND_MS;
+  return rounded >= MIN_LIGHT_MS && Math.abs(rounded - found) / found <= ROUND_MAX ? rounded : Math.round(found);
+}
+
+interface Table {
+  period: number;
+  breathe: Array<{ phase: number; level: Float64Array }>;
+  blink: Array<{ phase: number; duty: number; on: Uint8Array }>;
+}
+
+/** What every key shares for lights of `period` ms fitted over `n` frames spread across one period. */
+function tableFor(period: number, n: number): Table {
+  const times = Array.from({ length: n }, (_, i) => (i * period) / n);
+  const breathe = Array.from({ length: BREATHE_PHASES }, (_, j) => {
+    const phase = Math.round((j * period) / BREATHE_PHASES);
+    return { phase, level: Float64Array.from(times, (t) => breatheLevel(period, phase, t) / 255) };
   });
-  return result(keys, frames, lights, frameMs);
+  const blink: Table["blink"] = [];
+  for (let j = 0; j < BLINK_PHASES; j++) {
+    const phase = Math.round((j * period) / BLINK_PHASES);
+    for (const duty of DUTIES) blink.push({ phase, duty, on: Uint8Array.from(times, (t) => ((t + phase) % period < (period * duty) / 100 ? 1 : 0)) });
+  }
+  return { period, breathe, blink };
+}
+
+interface Tables {
+  times: number[];
+  /** By number of repeats per loop, for those that divide both the frames and the period. */
+  repeats: Map<number, Table>;
+}
+
+function tablesFor(period: number, n: number): Tables {
+  const repeats = new Map<number, Table>();
+  for (let m = 1; m <= MAX_REPEATS; m++) {
+    if (n % m === 0 && period % m === 0 && period / m >= MIN_LIGHT_MS) repeats.set(m, tableFor(period / m, n / m));
+  }
+  return { times: Array.from({ length: n }, (_, i) => (i * period) / n), repeats };
+}
+
+const to255 = (v: number) => Math.min(255, Math.max(0, Math.round(v)));
+
+/** Light shared over light either shows, between colours and what `shown` gives at each frame. */
+function share(series: readonly Rgb[], shown: (i: number) => Rgb): number {
+  let lo = 0;
+  let hi = 0;
+  for (let i = 0; i < series.length; i++) {
+    const want = series[i];
+    const got = shown(i);
+    for (let ch = 0; ch < 3; ch++) {
+      lo += Math.min(want[ch], got[ch]);
+      hi += Math.max(want[ch], got[ch]);
+    }
+  }
+  return hi > 0 ? lo / hi : 0;
+}
+
+interface Candidate {
+  light: Light | null;
+  score: number;
+}
+
+/** The Breathe and the Blink that keep the most light of one repeat of a key's colours. */
+function fitRepeat(series: readonly Rgb[], table: Table, peak: Rgb): { breathe: Candidate; blink: Candidate } {
+  const n = series.length;
+  const { period } = table;
+  let breathe: Candidate = { light: null, score: -1 };
+  const out: Rgb = [0, 0, 0];
+  for (const { phase, level } of table.breathe) {
+    let ll = 0;
+    const sl = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const L = level[i];
+      ll += L * L;
+      sl[0] += series[i][0] * L;
+      sl[1] += series[i][1] * L;
+      sl[2] += series[i][2] * L;
+    }
+    if (ll <= 0) continue;
+    // The colour that fits best at this peak position (least squares), or the brightest frame's.
+    const fitted: Rgb = [to255(sl[0] / ll), to255(sl[1] / ll), to255(sl[2] / ll)];
+    for (const c of [fitted, peak]) {
+      const score = share(series, (i) => {
+        const L = level[i] * 255;
+        out[0] = Math.floor((c[0] * L) / 255);
+        out[1] = Math.floor((c[1] * L) / 255);
+        out[2] = Math.floor((c[2] * L) / 255);
+        return out;
+      });
+      if (score > breathe.score) breathe = { light: { kind: "breathe", c, period, phase }, score };
+    }
+  }
+  let blink: Candidate = { light: null, score: -1 };
+  const off: Rgb = [0, 0, 0];
+  for (const { phase, duty, on } of table.blink) {
+    const sum = [0, 0, 0];
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+      if (!on[i]) continue;
+      sum[0] += series[i][0];
+      sum[1] += series[i][1];
+      sum[2] += series[i][2];
+      count++;
+    }
+    if (count === 0) continue;
+    const c: Rgb = [to255(sum[0] / count), to255(sum[1] / count), to255(sum[2] / count)];
+    const score = share(series, (i) => (on[i] ? c : off));
+    if (score > blink.score) blink = { light: { kind: "blink", c, period, phase, duty }, score };
+  }
+  return { breathe, blink };
+}
+
+/** How many times a key's loop repeats within itself: the most repeats for which the loop shifted by 1/m of
+ *  its length is still alike; 1 when it does not repeat. */
+function repeatsOf(series: readonly Rgb[], tables: Tables): number {
+  const n = series.length;
+  let found = 1;
+  for (const m of tables.repeats.keys()) {
+    if (m === 1) continue;
+    const shift = n / m;
+    if (share(series, (i) => series[(i + shift) % n]) >= REPEAT_LIKE) found = Math.max(found, m);
+  }
+  return found;
+}
+
+/** One key's best light for a loop of colours: the Solid, Blink or Breathe that keeps the most of its light,
+ *  fitted to one repeat when the key repeats within the loop. A simpler kind wins when nearly as good, and a
+ *  Blink only when it clearly beats a Breathe. Null when the key stays dark. */
+function fitKey(series: readonly Rgb[], tables: Tables): Light | null {
+  const n = series.length;
+  let top = 0;
+  let topAt = 0;
+  let min = Infinity;
+  series.forEach((c, i) => {
+    const l = luma({ r: c[0], g: c[1], b: c[2] });
+    if (l > top) {
+      top = l;
+      topAt = i;
+    }
+    min = Math.min(min, l);
+  });
+  if (top < DARK) return null;
+
+  const mean: Rgb = [0, 0, 0];
+  for (const c of series) {
+    mean[0] += c[0];
+    mean[1] += c[1];
+    mean[2] += c[2];
+  }
+  const steady: Light = { kind: "solid", c: [to255(mean[0] / n), to255(mean[1] / n), to255(mean[2] / n)] };
+  // Barely changing: one steady colour, as it is.
+  if (top - min < top * 0.15) return steady;
+  const solidScore = share(series, (i) => shownAt(steady, tables.times[i]));
+
+  let breathe: Candidate = { light: null, score: -1 };
+  let blink: Candidate = { light: null, score: -1 };
+  const m = repeatsOf(series, tables);
+  for (const r of m > 1 ? [1, m] : [1]) {
+    const table = tables.repeats.get(r);
+    if (!table) continue;
+    const len = n / r;
+    const folded: Rgb[] = Array.from({ length: len }, (_, i) => {
+      const c: Rgb = [0, 0, 0];
+      for (let j = 0; j < r; j++) {
+        const s = series[i + j * len];
+        c[0] += s[0] / r;
+        c[1] += s[1] / r;
+        c[2] += s[2] / r;
+      }
+      return c;
+    });
+    const fit = fitRepeat(folded, table, series[topAt]);
+    for (const [kind, cand] of [["breathe", fit.breathe], ["blink", fit.blink]] as const) {
+      if (!cand.light) continue;
+      // Scored over the whole loop, whatever repeat it was fitted to.
+      const score = share(series, (i) => shownAt(cand.light, tables.times[i]));
+      if (kind === "breathe" && score > breathe.score) breathe = { light: cand.light, score };
+      if (kind === "blink" && score > blink.score) blink = { light: cand.light, score };
+    }
+  }
+  let pick = breathe;
+  if (blink.score > breathe.score + BLINK_MARGIN) pick = blink;
+  if (!pick.light || solidScore >= pick.score - SOLID_MARGIN) return steady;
+  return pick.light;
+}
+
+/** One loop of the effect, `frames` evenly spread over `periodMs`, as each key's own light: steady, blinking
+ *  or breathing, whichever keeps the most of its light, with its own repeat when its pattern repeats within the
+ *  loop. The lights play over `playPeriodMs(periodMs)`, a loop at most 1% different, which the repeats divide. */
+export function breathingLights(keys: readonly StudioKey[], frames: readonly StudioFrame[], periodMs: number): StudioLights {
+  const period = playPeriodMs(Math.max(MIN_LIGHT_MS, Math.round(periodMs)));
+  const n = Math.max(1, frames.length);
+  const colours = frames.map((frame) => frame.map(asRgb));
+  const tables = tablesFor(period, n);
+  const lights = keys.map((_, k) => fitKey(colours.map((frame) => frame[k]), tables));
+  return result(keys, lights, colours, tables.times);
 }

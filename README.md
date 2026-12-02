@@ -59,6 +59,7 @@ At the top of the page (the toolbar) you will find:
 - **Zoom** — make the picture bigger or smaller.
 - **🌊 Ambient** — a checkbox and a dropdown. This is lighting that moves on its own (like a rainbow or a wave), all the time.
 - **⚡ Reactive** — a checkbox and a dropdown. This is lighting that responds when you **press a real key** on your keyboard, or **click / tap a key** on the picture (drag across keys to play them like a piano).
+- **Preview as** — switch the picture from *Studio (exact)* to *Keyboard: fitted lights* or *Keyboard: still frame*, to see what a keyboard that stores one small light per key makes of your Ambient effect. More on this [below](#-preview-as-the-keyboard).
 - **💡 AI Prompt Guides** — click this to open instructions you can give to an AI (like Claude or ChatGPT) to write new effects for you. More on this below.
 
 ### Try this first
@@ -152,6 +153,27 @@ The **🧩 RMK** tab has three outputs. The first is for [GLIDE4RMK](https://git
 **RMK-named effects in the dropdowns:** 🌧️ RMK Rain (Ambient) and ✚ RMK Crosshair, ☄️ RMK Comet, 🍂 RMK Keyfall (Reactive). Their sliders use the PaletteFX parameter names and defaults from moergo-config, so the PaletteFX export writes your slider values straight into `[lighting.effects.params.*]`. The visuals are approximations built from the parameter names and the config comments, not a port of the firmware code, so they may not match the keyboard exactly. Ripple, Shockwave, Vortex and Reactive have no look-alike yet.
 
 The LED table (`RMK_LEDS` in `keyboard-layouts.js`) maps each key in `GEO` order to its matrix position and RMK LED id. It was generated from the firmware TOMLs in moergo-config.
+
+---
+
+## 🔍 Preview as the keyboard
+
+Studio plays your effect exactly: every key's colour is worked out many times a second. A keyboard that runs no code cannot do that. It stores **one small light per key** (steady, blinking or breathing, one colour each) and plays it on its own clock. That is why an effect can look different on the keyboard than here.
+
+The **Preview as** menu shows the difference, so you can fix an effect here until it still looks right there:
+
+- **Studio (exact)** — the effect as it is. This is the default.
+- **Keyboard: fitted lights** — each key gets the one light that keeps the most of what the effect does there. A key whose pattern repeats several times in one loop gets a shorter light of its own, so it repeats too. A *loop* box lets you set how long the effect takes to repeat, if the automatic guess is wrong.
+- **Keyboard: still frame** — one moment of the effect held still. The *t* box picks the moment.
+
+A line next to the menu says how much of the effect's light the keyboard keeps (for example *"69% of the effect's light is kept"*), how long the loop is, and how many keys are breathing, blinking, steady or off. Move a slider and it updates. Hover over it for the same score on GLIDE4RMK's "like the effect" scale.
+
+**What stores well and what does not**
+- Good: waves, pulses and glows that sweep across the board and repeat (Ocean, Ripple, Radar, Cylon, Energy Beam).
+- Poor: effects where one key changes *colour* over time (rainbows), effects with several uneven passes per loop (needles that bounce), and anything random. The line says *"this effect does not store well"* when less than 40% is kept.
+- Reactive effects are hidden in this view. They need key presses, which stored lights never see.
+
+This preview uses the same fitting as GLIDE4RMK's *Layout properties → RGB Studio* tab (`src/model/lighting/studio.ts`), so what you see here is what that tab will put on the keyboard.
 
 ---
 
