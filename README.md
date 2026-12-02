@@ -146,11 +146,23 @@ These two only work for the **Ambient** layer right now. **Reactive** (key-press
 
 The **🧩 RMK** tab has three outputs. The first is for [GLIDE4RMK](https://github.com/moosylog/glide4rmk); the other two write runtime lighting TOML for the [moergo-config](https://github.com/colonelpanic8/moergo-rmk) workflow and are enabled for Glove80 and Go60 only (pick one in the toolbar).
 
-- **Effect code (GLIDE4RMK)** — the **Ambient** effect as it stands in the Code Editor, with your current slider values in its `/*CONFIG … CONFIG*/` block. Copy it and paste it into GLIDE4RMK's *Layout properties → RGB Studio* tab. It is animated and runs on the keyboard, and it is the same for every board. Reactive effects are not included: they need key presses, which the keyboard's effect program does not receive. All the built-in Ambient presets work; custom code has to stay inside the JavaScript subset GLIDE4RMK compiles (it names the construct it cannot handle). The two TOML outputs below are not effect code, so they do not go into GLIDE4RMK.
+- **Effect code (GLIDE4RMK)** — the **Ambient** effect as it stands in the Code Editor, with your current slider values in its `/*CONFIG … CONFIG*/` block. Copy it and paste it into GLIDE4RMK's *Layout properties → RGB Studio* tab. The code is the same for every board. The keyboard does not run it: GLIDE4RMK turns it into the small stored lights the keyboard plays, so the keyboard's copy is close but never exact (see *Will it look the same on the keyboard?* below). Reactive effects are not included: they need key presses, which the keyboard's effect program does not receive. All the built-in Ambient presets work; custom code has to stay inside the JavaScript subset GLIDE4RMK compiles (it names the construct it cannot handle). The two TOML outputs below are not effect code, so they do not go into GLIDE4RMK.
 - **Scene snapshot** — renders the current **Ambient** effect at a chosen time `t` and writes one `[[lighting.scene]]` cell per LED (`led = N`, `color = "#rrggbb"`) for the layer you pick. It is a still frame: RMK has no baked-LUT or procedural hook. Paste it into `config/glove80.toml` or `config/go60.toml` (they need a `[lighting]` section), then run `just diff` and `just apply`. No firmware flash.
 - **PaletteFX settings** — picks the closest compiled PaletteFX effect for the current Reactive (or Ambient) preset and writes `[lighting.effects]` plus parameters. Only some presets have a match; the output says how close it is. Effect and parameter names are checked by the keyboard when you run `just diff`.
 
 **RMK-named effects in the dropdowns:** 🌧️ RMK Rain (Ambient) and ✚ RMK Crosshair, ☄️ RMK Comet, 🍂 RMK Keyfall (Reactive). Their sliders use the PaletteFX parameter names and defaults from moergo-config, so the PaletteFX export writes your slider values straight into `[lighting.effects.params.*]`. The visuals are approximations built from the parameter names and the config comments, not a port of the firmware code, so they may not match the keyboard exactly. Ripple, Shockwave, Vortex and Reactive have no look-alike yet.
+
+### Will it look the same on the keyboard?
+
+Above the code, the **Effect code** panel checks the effect you are about to copy. It fits the same stored lights as **Preview as → Keyboard: fitted lights**, in the background, and updates when you change a slider, the effect or the board. It shows:
+
+- **A score** such as *"69% kept"*: how much of the effect's light the keyboard version keeps, with a verdict. *Should translate well* (green), *Similar in feel, but not the same picture* (amber) or *This effect does not store well* (red). It also says when every key ends up as one steady colour, so the motion is lost.
+- **The detail**: the loop length found, how many keys breathe, blink, stay steady or are off, and the plain colour match (the number GLIDE4RMK calls "like the effect").
+- **Reasons**, when they apply: colours that change over time on many keys (a breathe holds one colour), or no repeat found within 6 seconds so 3 seconds are used.
+- **👁 Preview on the board**: switches **Preview as** to *Keyboard: fitted lights* (and back), so you can see what was scored.
+- **Why can the keyboard look different from Studio?**: a toggle that opens a plain-language explanation of Studio's live code against the keyboard's stored lights. It stays open or closed the way you left it.
+
+The verdict bands are set against the built-in Ambient presets (constants `FIT_GOOD`, `FIT_POOR`, `FIT_SHIFT_SHARE` and `FIT_SHIFT_HEAVY` in `index.html`): at least 50% kept with few colour shifts is green, under 40% kept (or a rainbow, or all keys steady) is red.
 
 The LED table (`RMK_LEDS` in `keyboard-layouts.js`) maps each key in `GEO` order to its matrix position and RMK LED id. It was generated from the firmware TOMLs in moergo-config.
 

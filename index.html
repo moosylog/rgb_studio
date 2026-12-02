@@ -133,6 +133,31 @@
         .rmk-out { display: none; flex: 1; flex-direction: column; min-height: 0; }
         .rmk-out.active { display: flex; }
         .rmk-help { margin: 0; padding: 8px 15px; font: 12px/1.5 sans-serif; border-bottom: 1px solid var(--border); background: var(--accent-glow); }
+        /* --- Export check: how well the exported effect survives on the keyboard --- */
+        .fit-check { flex: 0 1 auto; min-height: 0; overflow-y: auto; border-bottom: 1px solid var(--border); background: var(--surface); font: 12px/1.5 sans-serif; }
+        #rmkout-code .code-wrapper { flex: 1 1 150px; min-height: 150px; }
+        .rmk-help a { color: var(--accent); }
+        .fit-row { display: flex; align-items: center; gap: 6px 10px; padding: 8px 15px; flex-wrap: wrap; }
+        .fit-pill { font: bold 12px 'JetBrains Mono', monospace; padding: 2px 9px; border-radius: 10px; border: 1px solid var(--border); white-space: nowrap; }
+        .fit-pill.good { color: var(--accent); border-color: var(--accent); background: var(--accent-glow); }
+        .fit-pill.mid { color: var(--text); border-color: var(--reactive-accent); background: var(--reactive-glow); }
+        .fit-pill.poor { color: #b91c1c; border-color: #dc2626; background: rgba(220, 38, 38, 0.1); }
+        [data-theme="dark"] .fit-pill.poor { color: #f87171; border-color: #f87171; background: rgba(248, 113, 113, 0.12); }
+        .fit-verdict { font-weight: bold; }
+        .fit-row button { margin-left: auto; padding: 4px 10px; font-size: 11px; }
+        .fit-detail { padding: 0 15px 6px; color: var(--syn-comment); }
+        .fit-hints { margin: 0; padding: 0 15px 8px 33px; }
+        .fit-hints:empty { display: none; }
+        .fit-hints li { margin: 2px 0; }
+        .fit-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7px 15px; border: none; border-top: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--accent); font: bold 12px 'JetBrains Mono', monospace; text-align: left; }
+        .fit-toggle .chev { display: inline-block; transition: transform 0.2s; }
+        .fit-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+        .fit-explain { padding: 2px 15px 10px; border-top: 1px solid var(--border); }
+        .fit-explain[hidden] { display: none; }
+        .fit-explain h4 { margin: 10px 0 2px; font-size: 12px; color: var(--accent); }
+        .fit-explain p { margin: 4px 0; }
+        .fit-explain ul { margin: 2px 0 4px; padding-left: 20px; }
+        .fit-explain li { margin: 2px 0; }
         .code-mode-switch { display: flex; gap: 4px; }
         .code-mode-switch .tab-btn { flex: none; padding: 6px 12px; font-size: 11px; border-radius: 4px; border-bottom: none; background: var(--bg); opacity: 0.7; }
         .code-mode-switch .tab-btn.active { background: var(--accent); color: #000; opacity: 1; }
@@ -452,6 +477,43 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                 <div class="code-header">
                     <div class="bake-settings">Effect code for GLIDE4RMK · animated · Ambient only</div>
                     <button class="btn-accent" onclick="copyCode('rmkCodeCode', this)">📋 Copy Effect Code</button>
+                </div>
+                <div class="fit-check" id="fitCheck">
+                    <div class="fit-row">
+                        <span class="fit-pill" id="fitScore" role="status" aria-live="polite">Checking…</span>
+                        <span class="fit-verdict" id="fitVerdict"></span>
+                        <button id="fitPreviewBtn" onclick="fitCheckPreview()" title="Show the effect on the board the way the keyboard will play it">👁 Preview on the board</button>
+                    </div>
+                    <div class="fit-detail" id="fitDetail"></div>
+                    <ul class="fit-hints" id="fitHints"></ul>
+                    <button class="fit-toggle" id="fitExplainBtn" aria-expanded="false" aria-controls="fitExplain" onclick="fitExplainToggle()"><span class="chev" aria-hidden="true">▸</span> Why can the keyboard look different from Studio?</button>
+                    <div class="fit-explain" id="fitExplain" hidden>
+                        <p><b>Short version:</b> Studio runs your effect as code, but the keyboard can only play simple stored lights. So the keyboard copies the effect as closely as it can, and that copy is never exact.</p>
+                        <h4>In Studio</h4>
+                        <ul>
+                            <li>The effect is a small program that runs live in your browser.</li>
+                            <li>Every key's colour is recalculated many times a second, from its position on the board and the current time.</li>
+                            <li>It can do anything: sweeps, waves, any colour at any moment. It can also react to key presses.</li>
+                        </ul>
+                        <h4>On the keyboard</h4>
+                        <p>The keyboard doesn't run that program. Each key only gets one tiny stored light: a solid colour, a blink, or a “breathe” (fade up and down in a single colour). GLIDE4RMK plays the Studio effect for one loop, records what each key does, then fits the closest light to each key:</p>
+                        <ul>
+                            <li>it picks the colour that matches the key best, usually the brightest it reaches,</li>
+                            <li>it picks the timing so the key peaks at the same moment,</li>
+                            <li>a key that barely changes becomes solid, and a key lit only for a short moment becomes a blink,</li>
+                            <li>a key whose pattern repeats within the loop gets a shorter period of its own,</li>
+                            <li>keys that stay almost dark are switched off.</li>
+                        </ul>
+                        <h4>Why it looks so different</h4>
+                        <ul>
+                            <li>A rainbow or a moving sweep changes colour over time. A breathe can only fade one colour in and out, so the colour shifts get lost.</li>
+                            <li>A smooth wave becomes a pattern of keys fading in and out at slightly different times. It's similar in feel but not the same picture.</li>
+                            <li>Reactive effects (ones that respond to your typing) can't be stored at all. They only work in Studio.</li>
+                        </ul>
+                        <p><b>Rule of thumb:</b> effects that are mostly “a pulse of one colour moving across the board” translate well. Effects that depend on changing hues or key presses translate badly.</p>
+                        <h4>The score</h4>
+                        <p>The percentage at the top says how much of the effect's light the keyboard version keeps. A low score means the effect is the kind the keyboard can't reproduce well. It counts only light that is shown or missing, so a mostly dark effect can't score well by showing nothing. The plain colour difference below it is GLIDE4RMK's “like the effect” number, which is more forgiving.</p>
+                    </div>
                 </div>
                 <div class="code-wrapper">
                     <textarea id="rmkCodeCode" spellcheck="false" readonly onscroll="syncSimpleScroll('rmkCodeCode', 'rmkCodePre')"></textarea>
@@ -823,7 +885,7 @@ function toggleLabels() { showLabels = document.getElementById('showLabelsToggle
 
 function toggleTheme() { document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
 function toggleGuide() { document.getElementById('guideDrawer').classList.toggle('open'); }
-function toggleChannel(name) { channels[name].enabled = document.getElementById(name + 'Toggle').checked; if (name === 'ambient' && typeof kbFitInvalidate === 'function') kbFitInvalidate(); }
+function toggleChannel(name) { channels[name].enabled = document.getElementById(name + 'Toggle').checked; if (typeof kbFitInvalidate === 'function') kbFitInvalidate(); }
 
 function switchTab(tab) {
     ['visual','code','export'].forEach(t => {
@@ -838,7 +900,7 @@ function switchTab(tab) {
 let currentExport = 'rmk', currentRmkOut = 'code';
 try { currentExport = localStorage.getItem('rgbstudio.export') || 'rmk'; currentRmkOut = localStorage.getItem('rgbstudio.rmkOut') || 'code'; } catch (e) {}
 const RMK_HELP = {
-    code: 'The animated Ambient effect. Paste it into <a href="https://github.com/moosylog/glide4rmk" target="_blank" rel="noopener">GLIDE4RMK</a> under <i>Layout properties → RGB Studio</i>. It runs on the keyboard and works for any board.',
+    code: 'The animated Ambient effect. Paste it into <a href="https://github.com/moosylog/glide4rmk" target="_blank" rel="noopener">GLIDE4RMK</a> under <i>Layout properties → RGB Studio</i>. GLIDE4RMK turns it into the small stored lights the keyboard plays, so the keyboard\'s copy is close but never exact. It works for any board.',
     scene: 'One still frame as TOML for moergo-config (Glove80 and Go60). Add it to <code>config/glove80.toml</code> or <code>config/go60.toml</code> (it needs a <code>[lighting]</code> section), then run <code>just diff</code> and <code>just apply</code>. It is not effect code, so it does not go into GLIDE4RMK.',
     fx: 'The closest built-in PaletteFX effect, as TOML for moergo-config (Glove80 and Go60). Add it to <code>config/glove80.toml</code> or <code>config/go60.toml</code>, then run <code>just diff</code> and <code>just apply</code>. It is not effect code, so it does not go into GLIDE4RMK.'
 };
@@ -1900,11 +1962,15 @@ function kbfCounts(lights) {
 // <<< KBFIT-END
 
 const kbFit = { mode: 'studio', lights: null, playMs: 0, stale: true, dueAt: 0 };
+const fitCheck = { stale: true, dueAt: 0 };   // the Export tab's check (section 9b)
 
 function kbFitInvalidate() {
     kbFit.stale = true;
     kbFit.dueAt = performance.now() + 150;   // wait for a slider to settle
     if (kbFit.mode !== 'studio') document.getElementById('kbfInfo').textContent = 'Fitting…';
+    fitCheck.stale = true;
+    fitCheck.dueAt = kbFit.dueAt;
+    if (fitCheckVisible()) fitCheckPending();
 }
 
 function kbFitSetMode() {
@@ -1915,10 +1981,12 @@ function kbFitSetMode() {
     kbFit.stale = true;
     kbFit.dueAt = 0;
     document.getElementById('kbfInfo').textContent = kbFit.mode === 'studio' ? '' : 'Fitting…';
+    fitCheckSyncButton();
 }
 
 function kbFitTick(now) {
     if (kbFit.mode !== 'studio' && kbFit.stale && now >= kbFit.dueAt) kbFitCompute();
+    if (fitCheck.stale && now >= fitCheck.dueAt && fitCheckVisible()) fitCheckCompute();
 }
 
 // One key as the keyboard shows it: its stored light now, or the key's own colour where it is unlit.
@@ -1930,16 +1998,17 @@ function kbFitLayer(i, timeMs, base) {
     return c[0] + c[1] + c[2] < 1 ? base : [c[0], c[1], c[2], 1];
 }
 
-function kbFitCompute() {
-    kbFit.stale = false;
-    const info = document.getElementById('kbfInfo');
+// The Ambient effect rendered for a fit: the lit keys, a long sample to find the loop in, and one loop of
+// frames. Shared by the preview and the Export tab's check, so both judge the same lights.
+// Returns { none }, { off } (only when requireOn), { failed: message } or the frames and the loop used.
+function kbFitAnalyse(requireOn) {
     const ach = channels.ambient;
     const lit = [];
     activeLayout.forEach((k, i) => {
         if (!k.isRound && !k.isAddon) lit.push({ i, nx: (k.x - layoutBounds.minX) / layoutBounds.width, ny: (k.y - layoutBounds.minY) / layoutBounds.height });
     });
-    if (!ach.shaderFn || !lit.length) { kbFit.lights = null; info.textContent = 'There is no Ambient effect to fit.'; return; }
-    if (!ach.enabled) { kbFit.lights = null; info.textContent = 'The Ambient effect is off, so the keys are unlit.'; return; }
+    if (!ach.shaderFn || !lit.length) return { none: true };
+    if (requireOn && !ach.enabled) return { off: true };
     let failed = null;
     const render = (seconds) => lit.map((o) => {
         let css = 'transparent';
@@ -1947,13 +2016,24 @@ function kbFitCompute() {
         return kbfColor(css, parseCSSColor);
     });
     const sample = Array.from({ length: KBF_SAMPLES }, (_, i) => render((i * KBF_SAMPLE_MS) / 1000));
-    if (failed) { kbFit.lights = null; info.textContent = 'The Ambient effect stops with an error (' + failed + '), so there is nothing to fit.'; return; }
+    if (failed) return { failed };
     const typed = parseFloat(document.getElementById('kbfLoop').value);
     let found = typed > 0 ? typed : kbfLoopPeriodMs(sample, KBF_SAMPLE_MS);
     const looped = found !== null;
     if (!looped) found = KBF_FALLBACK_MS;
     const play = typed > 0 ? Math.round(typed) : kbfPlayMs(found);
     const frames = Array.from({ length: KBF_LOOP_FRAMES }, (_, i) => render((i * found) / KBF_LOOP_FRAMES / 1000));
+    return { lit, render, typed, looped, play, frames };
+}
+
+function kbFitCompute() {
+    kbFit.stale = false;
+    const info = document.getElementById('kbfInfo');
+    const a = kbFitAnalyse(true);
+    if (a.none) { kbFit.lights = null; info.textContent = 'There is no Ambient effect to fit.'; return; }
+    if (a.off) { kbFit.lights = null; info.textContent = 'The Ambient effect is off, so the keys are unlit.'; return; }
+    if (a.failed) { kbFit.lights = null; info.textContent = 'The Ambient effect stops with an error (' + a.failed + '), so there is nothing to fit.'; return; }
+    const { lit, render, typed, looped, play, frames } = a;
     const res = kbFit.mode === 'still'
         ? kbfStillLights(render(Math.max(0, parseFloat(document.getElementById('kbfStillT').value) || 0)), frames, play)
         : kbfFitLights(frames, play);
@@ -1967,7 +2047,7 @@ function kbFitCompute() {
     if (kbFit.mode === 'fit') {
         const moving = c.breathe + c.blink > 0;
         text = moving ? text + ` · repeats every ${play} ms${looped || typed > 0 ? '' : ' (no loop found: 3 s used)'} · ${c.breathe} breathe, ${c.blink} blink, ${c.solid} steady, ${c.off} off`
-                      : `<b>${pct(res.match)}</b> of the effect's light is kept · the effect does not move: ${c.solid} steady, ${c.off} off`;
+                      : `<b>${pct(res.match)}</b> of the effect's light is kept · ${fitEffectMoves(frames) ? 'every key came out steady, so the motion is lost' : 'the effect does not move'}: ${c.solid} steady, ${c.off} off`;
     } else {
         text += ` · ${c.solid} lit, ${c.off} off`;
     }
@@ -1975,6 +2055,136 @@ function kbFitCompute() {
     if (channels.reactive.enabled) text += ' · Reactive is Studio-only';
     info.innerHTML = text;
     info.title = `Same scale as GLIDE4RMK's "like the effect": ${pct(res.plain)}. The first number counts only light that is shown or missing, so a mostly dark effect cannot score well by showing nothing.`;
+}
+
+// --- 9b. Export check: how well the exported Ambient effect survives on the keyboard ---
+// The RMK tab's Effect code is the effect as code, but the keyboard only plays stored lights fitted to it.
+// This fits the same lights (section 9) in the background while that panel is open, and says in plain words
+// how much of the effect is kept and why. "Preview on the board" shows the result on the keyboard picture.
+// Verdict bands, set against the built-in Ambient presets: waves, pulses and sweeps of one colour keep 50-99%;
+// rainbows, bouncing needles and uneven multi-pass effects keep less than 50% or lose their colour shifts.
+const FIT_GOOD = 0.5;          // at least this much of the light kept (and no colour shifts): should translate well
+const FIT_POOR = 0.4;          // less than this kept: does not store well (the same line the toolbar note uses)
+const FIT_SHIFT_SHARE = 0.25;  // this share of lit keys changing colour: cannot be 'good'
+const FIT_SHIFT_HEAVY = 0.75;  // this share: a rainbow, which a breathe cannot show
+
+function fitCheckVisible() {
+    const on = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('active'); };
+    return on('content-export') && on('content-rmk') && on('rmkout-code');
+}
+
+/** Lit keys that change colour (not just brightness) over the loop, from frames[f][k] = [r, g, b]:
+ *  a key shifts when the hues it shows while bright spread over about 90 degrees or more. */
+function fitColourShifts(frames) {
+    let lit = 0, shifting = 0;
+    const keys = frames.length ? frames[0].length : 0;
+    for (let k = 0; k < keys; k++) {
+        let peak = 0;
+        for (const fr of frames) peak = Math.max(peak, kbfLuma(fr[k]));
+        if (peak < KBF_DARK) continue;
+        lit++;
+        let x = 0, y = 0, n = 0;
+        for (const fr of frames) {
+            const [r, g, b] = fr[k];
+            if (kbfLuma(fr[k]) < peak * 0.4) continue;                  // too dim to show a colour
+            const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+            if (mx === 0 || (mx - mn) / mx < 0.25) continue;            // whites and greys have no hue to shift
+            const d = mx - mn;
+            const h = (mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * (Math.PI / 3);
+            x += Math.cos(h); y += Math.sin(h); n++;
+        }
+        if (n >= 3 && Math.hypot(x, y) / n < 0.9) shifting++;
+    }
+    return { lit, shifting };
+}
+
+/** Whether the effect itself changes over the loop (whatever the stored lights make of it). */
+function fitEffectMoves(frames) {
+    for (let i = 1; i < frames.length; i++) if (kbfFrameDistance(frames[0], frames[i]) > 2) return true;
+    return false;
+}
+
+function fitCheckSet(pill, kind, verdict, detail, hints) {
+    const score = document.getElementById('fitScore');
+    if (!score) return;
+    score.textContent = pill;
+    score.className = 'fit-pill' + (kind ? ' ' + kind : '');
+    score.removeAttribute('title');
+    document.getElementById('fitVerdict').textContent = verdict;
+    document.getElementById('fitDetail').innerHTML = detail;
+    document.getElementById('fitHints').innerHTML = hints.map((h) => '<li>' + h + '</li>').join('');
+}
+
+function fitCheckPending() {
+    const score = document.getElementById('fitScore');
+    if (score) { score.textContent = 'Checking…'; score.className = 'fit-pill'; }
+}
+
+function fitCheckCompute() {
+    fitCheck.stale = false;
+    const ach = channels.ambient;
+    if (ach.errorMsg) return fitCheckSet('n/a', '', 'The Ambient code has an error, so it is not exported.', '', []);
+    const a = kbFitAnalyse(false);
+    if (a.none) return fitCheckSet('n/a', '', 'There is no Ambient effect to export.', '', []);
+    if (a.failed) return fitCheckSet('n/a', '', 'The Ambient effect stops with an error, so it is not exported.', escapeHtmlText(a.failed), []);
+
+    const res = kbfFitLights(a.frames, a.play);
+    const c = res.counts, pct = (v) => Math.round(v * 100) + '%';
+    const moving = c.breathe + c.blink > 0;               // the stored lights move
+    const effectMoves = fitEffectMoves(a.frames);         // the effect itself moves
+    const { lit, shifting } = fitColourShifts(a.frames);
+    const shiftShare = lit ? shifting / lit : 0;
+
+    let kind = 'mid';
+    if (res.match < FIT_POOR || (effectMoves && !moving) || shiftShare >= FIT_SHIFT_HEAVY) kind = 'poor';
+    else if (res.match >= FIT_GOOD && shiftShare < FIT_SHIFT_SHARE) kind = 'good';
+    const verdict = !effectMoves ? 'The effect does not move, so it is stored as steady colours.'
+        : !moving ? 'Every key ends up as one steady colour, so the motion is lost.'
+        : kind === 'good' ? 'Should translate well to the keyboard.'
+        : kind === 'mid' ? 'Similar in feel on the keyboard, but not the same picture.'
+        : 'This effect does not store well.';
+
+    let detail = moving
+        ? `Repeats every ${a.play} ms${a.looped ? '' : ' (no loop found: 3 s used)'} · ${c.breathe} breathe, ${c.blink} blink, ${c.solid} steady, ${c.off} off`
+        : `${c.solid} steady, ${c.off} off`;
+    detail += `<br>Plain colour match (GLIDE4RMK's “like the effect”): ${pct(res.plain)}`;
+
+    const hints = [];
+    if (shiftShare >= FIT_SHIFT_SHARE) hints.push(`Colour changes over time on ${shifting} of ${lit} lit keys. A breathe holds one colour, so those shifts are lost.`);
+    if (effectMoves && !a.looped) hints.push('The effect does not seem to repeat within 6 seconds, so 3 seconds of it are used. If you know its real length, set it with “Preview on the board”, then the loop box.');
+    if (effectMoves && kind === 'poor' && shiftShare < FIT_SHIFT_SHARE) hints.push('Effects that are a pulse of one colour sweeping across the board translate best.');
+
+    fitCheckSet(`${pct(res.match)} kept`, kind, verdict, detail, hints);
+    document.getElementById('fitScore').title = 'How much of the effect\'s light the keyboard version keeps. Light that is shown or missing counts; a dark key that stays dark does not.';
+}
+
+function escapeHtmlText(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+// "Preview on the board" turns the toolbar's Preview as on (and back to exact), so the picture shows what the check scored.
+function fitCheckPreview() {
+    const sel = document.getElementById('kbfMode');
+    sel.value = kbFit.mode === 'fit' ? 'studio' : 'fit';
+    kbFitSetMode();
+}
+
+function fitCheckSyncButton() {
+    const btn = document.getElementById('fitPreviewBtn');
+    if (btn) btn.textContent = kbFit.mode === 'fit' ? '↩ Back to exact' : '👁 Preview on the board';
+}
+
+// The explanation under the check opens and closes; the choice is remembered.
+let fitExplainOpen = false;
+try { fitExplainOpen = localStorage.getItem('rgbstudio.fitExplain') === '1'; } catch (e) {}
+function fitExplainApply() {
+    const btn = document.getElementById('fitExplainBtn'), box = document.getElementById('fitExplain');
+    if (!btn || !box) return;
+    btn.setAttribute('aria-expanded', String(fitExplainOpen));
+    box.hidden = !fitExplainOpen;
+}
+function fitExplainToggle() {
+    fitExplainOpen = !fitExplainOpen;
+    try { localStorage.setItem('rgbstudio.fitExplain', fitExplainOpen ? '1' : '0'); } catch (e) {}
+    fitExplainApply();
 }
 
 // --- 8. RMK export (Glove80 / Go60 runtime TOML for moergo-config) ---
@@ -2079,6 +2289,7 @@ function rmkGenerate() {
 }
 
 // Boot up
+fitExplainApply();
 init();
 </script>
 </body>
