@@ -138,6 +138,10 @@
         .fit-check { flex: 0 1 auto; min-height: 0; overflow-y: auto; border-bottom: 1px solid var(--border); background: var(--surface); font: 12px/1.5 sans-serif; }
         #rmkout-code .code-wrapper { flex: 1 1 150px; min-height: 150px; }
         .rmk-help a { color: var(--accent); }
+        .rmk-note { margin: 0; padding: 6px 15px; font: 12px/1.5 sans-serif; border-bottom: 1px solid var(--border); background: var(--accent-glow); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .rmk-note[hidden] { display: none; }
+        .rmk-note button { font: inherit; font-weight: bold; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
+        .rmk-note button:hover, .rmk-note button:focus-visible { background: var(--accent-glow); }
         .fit-row { display: flex; align-items: center; gap: 6px 10px; padding: 8px 15px; flex-wrap: wrap; }
         .fit-pill { font: bold 12px 'JetBrains Mono', monospace; padding: 2px 9px; border-radius: 10px; border: 1px solid var(--border); white-space: nowrap; }
         .fit-pill.good { color: var(--accent); border-color: var(--accent); background: var(--accent-glow); }
@@ -503,8 +507,9 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                             <option value="reactive">Reactive (Studio only)</option>
                             <option value="both">Ambient + Reactive</option>
                         </select></div>
-                    <button class="btn-accent" onclick="copyCode('rmkCodeCode', this)">📋 Copy Effect Code</button>
+                    <button class="btn-accent" id="rmkCopyCodeBtn" onclick="copyCode('rmkCodeCode', this)">📋 Copy Ambient Code</button>
                 </div>
+                <p class="rmk-note" id="rmkCodeNote" role="status" hidden></p>
                 <div class="fit-check" id="fitCheck">
                     <div class="fit-title">Will it look the same on your keyboard?</div>
                     <div class="fit-seg" role="group" aria-label="Your keyboard's firmware">
@@ -569,12 +574,18 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                 <div class="rmk-out" id="rmkout-fx">
                 <div class="code-header" style="border-top: 1px solid var(--border);">
                     <div class="bake-settings">
+                        Based on: <select id="rmk-fxsrc" aria-label="Which Studio effect the PaletteFX is based on" onchange="rmkGenerate()" title="Auto uses Reactive when it is on, otherwise Ambient">
+                            <option value="auto">Auto</option>
+                            <option value="ambient">Ambient</option>
+                            <option value="reactive">Reactive</option>
+                        </select>
                         FX: <select id="rmk-fx" aria-label="PaletteFX effect" onchange="rmkGenerate()"></select>
                         Palette: <input type="text" id="rmk-palette" value="Polarized" style="width:90px" oninput="rmkGenerate()">
                         Speed: <input type="number" id="rmk-speed" value="32" min="0" max="255" oninput="rmkGenerate()">
                     </div>
                     <button class="btn-accent" onclick="copyCode('rmkFxCode', this)">📋 Copy FX</button>
                 </div>
+                <p class="rmk-note" id="rmkFxNote" role="status" hidden></p>
                 <div class="code-wrapper">
                     <textarea id="rmkFxCode" spellcheck="false" readonly onscroll="syncSimpleScroll('rmkFxCode', 'rmkFxPre')"></textarea>
                     <pre id="rmkFxPre" aria-hidden="true"><code id="rmkFxHighlight" class="language-none"></code></pre>
@@ -916,7 +927,7 @@ function toggleLabels() { showLabels = document.getElementById('showLabelsToggle
 
 function toggleTheme() { document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
 function toggleGuide() { document.getElementById('guideDrawer').classList.toggle('open'); }
-function toggleChannel(name) { channels[name].enabled = document.getElementById(name + 'Toggle').checked; if (typeof kbFitInvalidate === 'function') kbFitInvalidate(); }
+function toggleChannel(name) { channels[name].enabled = document.getElementById(name + 'Toggle').checked; if (typeof kbFitInvalidate === 'function') kbFitInvalidate(); if (typeof refreshExport === 'function') refreshExport(); }
 
 function switchTab(tab) {
     ['visual','code','export'].forEach(t => {
@@ -2239,6 +2250,21 @@ function rmkGenerate() {
     if (subEl) subEl.textContent = rmkWhich === 'reactive' ? 'Reactive effect · Studio only for now' : rmkWhich === 'both' ? 'Ambient + Reactive · only Ambient works in GLIDE4RMK' : 'Ambient effect · works for any board';
     const fitEl = document.getElementById('fitCheck');
     if (fitEl) fitEl.style.display = rmkWhich === 'reactive' ? 'none' : '';
+    const copyBtn = document.getElementById('rmkCopyCodeBtn');
+    if (copyBtn && !/Copied|Failed/.test(copyBtn.innerText)) copyBtn.innerText = rmkWhich === 'reactive' ? '📋 Copy Reactive Code' : rmkWhich === 'both' ? '📋 Copy Both' : '📋 Copy Ambient Code';
+    const noteEl = document.getElementById('rmkCodeNote');
+    if (noteEl) {
+        const reactiveOn = channels.reactive.enabled && !!channels.reactive.shaderFn;
+        if (rmkWhich === 'ambient' && reactiveOn) {
+            noteEl.innerHTML = 'Reactive is on in Studio, but this code is Ambient only, so the keyboard will look different from the preview. <button type="button" onclick="rmkSetWhich(\'both\')">Show both</button>';
+            noteEl.hidden = false;
+        } else if (rmkWhich !== 'ambient') {
+            noteEl.innerHTML = 'GLIDE4RMK does not run Reactive code yet. ' + (rmkWhich === 'both' ? 'Copy the Ambient part only when you paste it there. ' : '') + '<button type="button" onclick="rmkSetWhich(\'ambient\')">Back to Ambient</button>';
+            noteEl.hidden = false;
+        } else {
+            noteEl.hidden = true;
+        }
+    }
     rmkSetOut('rmkCodeCode', 'rmkCodeHighlight', rmkEffectCode());
     const sel = document.getElementById('rmk-fx');
     if (!sel.options.length) {
@@ -2275,7 +2301,21 @@ function rmkGenerate() {
     rmkSetOut('rmkSceneCode', 'rmkSceneHighlight', out);
 
     // ---- PaletteFX ----
-    const chName = channels.reactive.enabled && channels.reactive.shaderFn ? 'reactive' : 'ambient';
+    const fxSrc = document.getElementById('rmk-fxsrc').value;
+    const reactiveLive = channels.reactive.enabled && !!channels.reactive.shaderFn;
+    const chName = fxSrc === 'auto' ? (reactiveLive ? 'reactive' : 'ambient') : fxSrc;
+    const fxNote = document.getElementById('rmkFxNote');
+    if (fxNote) {
+        const other = chName === 'reactive' ? 'Ambient' : 'Reactive';
+        fxNote.textContent = '';
+        fxNote.append('Based on your ' + (chName === 'reactive' ? 'Reactive' : 'Ambient') + ' effect' + (fxSrc === 'auto' ? (reactiveLive ? ' (Auto: Reactive is on).' : ' (Auto: Reactive is off).') : '.') + ' ');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = 'Use ' + other;
+        b.onclick = () => { document.getElementById('rmk-fxsrc').value = chName === 'reactive' ? 'ambient' : 'reactive'; rmkGenerate(); };
+        fxNote.append(b);
+        fxNote.hidden = false;
+    }
     const key = document.getElementById(chName + 'PresetSelect').value;
     const hit = RMK_FX_MAP[chName][key];
     const pick = sel.value;
