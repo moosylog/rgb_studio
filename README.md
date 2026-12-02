@@ -23,13 +23,14 @@ It is made for people who build custom keyboards (like Glove80, Go60, and others
 
 ## 🧩 What's inside this repo
 
-This project is **3 files**. Keep all 3 in the **same folder**. Do not rename them.
+This project is **4 files**. Keep all 4 in the **same folder**. Do not rename them.
 
 | File | What it is |
 |---|---|
 | `index.html` | The app itself. **Open this one.** |
 | `keyboard-layouts.js` | The shapes of the keyboards (Go60, Glove80, etc.) |
 | `effects-library.js` | The list of lighting effects |
+| `keyboard-program.js` | GLIDE4RMK's compiler and interpreter, for *Keyboard: runs the effect* |
 
 You do not need internet access to run it. The only things loaded from the internet are the code editor's syntax colors and a design font — if you are offline the app still works, just without those.
 
@@ -45,7 +46,7 @@ You do not need internet access to run it. The only things loaded from the inter
 
 That's it! No installation. No account. No command line.
 
-> 💡 **Tip:** Always keep the 3 files together in the same folder. If you move only the `.html` file somewhere else, the app will not work correctly.
+> 💡 **Tip:** Always keep the files together in the same folder. If you move only the `.html` file somewhere else, the app will not work correctly.
 
 ---
 
@@ -59,7 +60,7 @@ At the top of the page (the toolbar) you will find:
 - **Zoom** — make the picture bigger or smaller.
 - **🌊 Ambient** — a checkbox and a dropdown. This is lighting that moves on its own (like a rainbow or a wave), all the time.
 - **⚡ Reactive** — a checkbox and a dropdown. This is lighting that responds when you **press a real key** on your keyboard, or **click / tap a key** on the picture (drag across keys to play them like a piano).
-- **Preview as** — switch the picture from *Studio (exact)* to *Keyboard: fitted lights* or *Keyboard: still frame*, to see what a keyboard that stores one small light per key makes of your Ambient effect. More on this [below](#-preview-as-the-keyboard).
+- **Preview as** — switch the picture from *Studio (exact)* to *Keyboard: runs the effect*, *Keyboard: breathing lights* or *Keyboard: still frame*, to see what the keyboard makes of your Ambient effect. More on this [below](#-preview-as-the-keyboard).
 - **💡 AI Prompt Guides** — click this to open instructions you can give to an AI (like Claude or ChatGPT) to write new effects for you. More on this below.
 
 ### Try this first
@@ -146,7 +147,7 @@ These two only work for the **Ambient** layer right now. **Reactive** (key-press
 
 The **🧩 RMK** tab has three outputs. The first is for [GLIDE4RMK](https://github.com/moosylog/glide4rmk); the other two write runtime lighting TOML for the [moergo-config](https://github.com/colonelpanic8/moergo-rmk) workflow and are enabled for Glove80 and Go60 only (pick one in the toolbar).
 
-- **Effect code (GLIDE4RMK)** — the **Ambient** effect as it stands in the Code Editor, with your current slider values in its `/*CONFIG … CONFIG*/` block. Copy it and paste it into GLIDE4RMK's *Layout properties → RGB Studio* tab. The code is the same for every board. The keyboard does not run it: GLIDE4RMK turns it into the small stored lights the keyboard plays, so the keyboard's copy is close but never exact (see *Will it look the same on the keyboard?* below). Reactive effects are not included: they need key presses, which the keyboard's effect program does not receive. All the built-in Ambient presets work; custom code has to stay inside the JavaScript subset GLIDE4RMK compiles (it names the construct it cannot handle). The two TOML outputs below are not effect code, so they do not go into GLIDE4RMK.
+- **Effect code (GLIDE4RMK)** — the **Ambient** effect as it stands in the Code Editor, with your current slider values in its `/*CONFIG … CONFIG*/` block. Copy it and paste it into GLIDE4RMK's *Layout properties → RGB Studio* tab. The code is the same for every board. Where the firmware runs effect programs, GLIDE4RMK compiles it to one and the keyboard looks as in Studio; otherwise GLIDE4RMK turns it into the small stored lights a layer keeps, which are close but never exact (see *Will it look the same on the keyboard?* below). Reactive effects are not included: they need key presses, which the keyboard's effect program does not receive. All the built-in Ambient presets work; custom code has to stay inside the JavaScript subset GLIDE4RMK compiles (it names the construct it cannot handle). The two TOML outputs below are not effect code, so they do not go into GLIDE4RMK.
 - **Scene snapshot** — renders the current **Ambient** effect at a chosen time `t` and writes one `[[lighting.scene]]` cell per LED (`led = N`, `color = "#rrggbb"`) for the layer you pick. It is a still frame: RMK has no baked-LUT or procedural hook. Paste it into `config/glove80.toml` or `config/go60.toml` (they need a `[lighting]` section), then run `just diff` and `just apply`. No firmware flash.
 - **PaletteFX settings** — picks the closest compiled PaletteFX effect for the current Reactive (or Ambient) preset and writes `[lighting.effects]` plus parameters. Only some presets have a match; the output says how close it is. Effect and parameter names are checked by the keyboard when you run `just diff`.
 
@@ -154,13 +155,13 @@ The **🧩 RMK** tab has three outputs. The first is for [GLIDE4RMK](https://git
 
 ### Will it look the same on the keyboard?
 
-Above the code, the **Effect code** panel checks the effect you are about to copy. It fits the same stored lights as **Preview as → Keyboard: fitted lights**, in the background, and updates when you change a slider, the effect or the board. It shows:
+Above the code, the **Effect code** panel answers one question: *will it look the same on your keyboard?* Pick your **firmware** with the toggle (your choice is remembered); the card below shows that answer:
 
-- **A score** such as *"69% kept"*: how much of the effect's light the keyboard version keeps, with a verdict. *Should translate well* (green), *Similar in feel, but not the same picture* (amber) or *This effect does not store well* (red). It also says when every key ends up as one steady colour, so the motion is lost.
-- **The detail**: the loop length found, how many keys breathe, blink, stay steady or are off, and the plain colour match (the number GLIDE4RMK calls "like the effect").
-- **Reasons**, when they apply: colours that change over time on many keys (a breathe holds one colour), or no repeat found within 6 seconds so 3 seconds are used.
-- **👁 Preview on the board**: switches **Preview as** to *Keyboard: fitted lights* (and back), so you can see what was scored.
-- **Why can the keyboard look different from Studio?**: a toggle that opens a plain-language explanation of Studio's live code against the keyboard's stored lights. It stays open or closed the way you left it.
+- **Runs effect programs**: *Same as Studio* when the effect compiles to a keyboard program (with its size out of 1024 bytes), or *Not possible* with the reason.
+- **Only stores lights**: a score such as *"69% kept"* (how much of the effect's light the stored lights keep) and a one-line verdict: *a close match* (green), *similar in feel, but not the same picture* (amber) or *a poor match: this effect does not store well* (red).
+- **The board follows the toggle by itself** while this panel is open (it sets **Preview as** for you) and goes back to what it showed when you leave the panel. If you pick *Studio (exact)* or *Still frame* in the toolbar yourself, the board stays there until you press the toggle again.
+- **Tips** appear for the stored-lights answer when something specific can be improved (colour changes over time, no loop found).
+- **Details, and why it can look different from Studio**: a toggle with the numbers (loop length, how many keys breathe, blink, stay steady or off, and the plain colour match) and a plain-language explanation. It stays open or closed the way you left it.
 
 The verdict bands are set against the built-in Ambient presets (constants `FIT_GOOD`, `FIT_POOR`, `FIT_SHIFT_SHARE` and `FIT_SHIFT_HEAVY` in `index.html`): at least 50% kept with few colour shifts is green, under 40% kept (or a rainbow, or all keys steady) is red.
 
@@ -170,22 +171,21 @@ The LED table (`RMK_LEDS` in `keyboard-layouts.js`) maps each key in `GEO` order
 
 ## 🔍 Preview as the keyboard
 
-Studio plays your effect exactly: every key's colour is worked out many times a second. A keyboard that runs no code cannot do that. It stores **one small light per key** (steady, blinking or breathing, one colour each) and plays it on its own clock. That is why an effect can look different on the keyboard than here.
-
-The **Preview as** menu shows the difference, so you can fix an effect here until it still looks right there:
+Studio plays your effect exactly: every key's colour is worked out many times a second. What a keyboard does depends on its firmware, and **Preview as** shows both cases (the same two views as GLIDE4RMK's *RGB Studio* tab, *On the keyboard* and *In Studio*):
 
 - **Studio (exact)** — the effect as it is. This is the default.
-- **Keyboard: fitted lights** — each key gets the one light that keeps the most of what the effect does there. A key whose pattern repeats several times in one loop gets a shorter light of its own, so it repeats too. A *loop* box lets you set how long the effect takes to repeat, if the automatic guess is wrong.
+- **Keyboard: runs the effect** — firmware with the custom-effects feature runs the effect as a small program (at most 1024 bytes) for every LED. The page compiles your effect with GLIDE4RMK's own compiler and draws it with GLIDE4RMK's own interpreter (`keyboard-program.js`), so it looks as in Studio apart from f32 rounding. If the effect uses something the compiler cannot handle, the line next to the menu names it and the stored lights are shown instead.
+- **Keyboard: breathing lights** — for firmware that only stores lights: each key breathes in the brightest colour it reaches, peaking where the effect's does; a key that barely changes stays steady. A *loop* box sets how long the effect takes to repeat, if the automatic guess is wrong.
 - **Keyboard: still frame** — one moment of the effect held still. The *t* box picks the moment.
 
-A line next to the menu says how much of the effect's light the keyboard keeps (for example *"69% of the effect's light is kept"*), how long the loop is, and how many keys are breathing, blinking, steady or off. Move a slider and it updates. Hover over it for the same score on GLIDE4RMK's "like the effect" scale.
+A line next to the menu says how much of the effect's light the stored lights keep (for example *"69% of the effect's light is kept"*), how long the loop is, and how many keys are breathing or steady. Move a slider and it updates.
 
 **What stores well and what does not**
 - Good: waves, pulses and glows that sweep across the board and repeat (Ocean, Ripple, Radar, Cylon, Energy Beam).
 - Poor: effects where one key changes *colour* over time (rainbows), effects with several uneven passes per loop (needles that bounce), and anything random. The line says *"this effect does not store well"* when less than 40% is kept.
 - Reactive effects are hidden in this view. They need key presses, which stored lights never see.
 
-This preview uses the same fitting as GLIDE4RMK's *Layout properties → RGB Studio* tab (`src/model/lighting/studio.ts`), so what you see here is what that tab will put on the keyboard.
+These views use the same code as GLIDE4RMK's *Layout properties → RGB Studio* tab (`src/model/lighting/studio.ts` and `program-*.ts`), so what you see here is what that tab puts on the keyboard.
 
 ---
 
