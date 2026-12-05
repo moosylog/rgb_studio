@@ -988,6 +988,7 @@ function switchCodeMode(mode) {
 
 function switchLayout() {
     const hw = document.getElementById('hwSelect').value;
+    setTimeout(() => { if (typeof rmkGenerate === 'function') rmkGenerate(); }, 0);   // the RMK cell counts follow the board
     activeLayout = JSON.parse(JSON.stringify(GEO[hw]));
     const layoutLabels = LAYOUTS[hw] && LAYOUTS[hw]['qwerty'] ? LAYOUTS[hw]['qwerty'] : [];
 
@@ -2023,7 +2024,8 @@ function rmkCellInfo(cells) {
     if (!tbl || (hw !== 'glove80' && hw !== 'go60')) return null;
     const board = hw === 'glove80' ? 'Glove80' : 'Go60';
     const layers = cells ? Math.floor(RMK_CELL_LIMIT / cells) : Infinity;
-    return { board, full: tbl.length, cells, layers, over: cells > RMK_CELL_LIMIT };
+    const fullLayers = Math.floor(RMK_CELL_LIMIT / tbl.length);
+    return { board, full: tbl.length, half: tbl.length / 2, cells, layers, fullLayers, spare: RMK_CELL_LIMIT - fullLayers * tbl.length, over: cells > RMK_CELL_LIMIT };
 }
 
 function fitCheckVisible() {
@@ -2158,18 +2160,22 @@ function fitCheckCompute() {
         title: 'How much of the effect\'s light the stored version keeps. Light that is shown or missing counts; a dark key that stays dark does not.' };
 
     const ci = rmkCellInfo(c.solid + c.blink + c.breathe);
-    if (ci) fitRes.program.text += ` On ${ci.board} this needs the Custom effect (option 13), which only exists in open PR #30 on moergo-rmk: both halves must be reflashed, and on the Go60 it is off by default (the left half has about 2.5 KB of flash spare).`;
+    if (ci) fitRes.program.text += ` On ${ci.board} this needs the Custom effect (option 13), which only exists in open PR #30 on moergo-rmk: both halves must be reflashed, and on the Go60 it is off by default (the left half has about 2.5 KB of flash spare). A program holds at most ${KBF_PROGRAM_MAX} bytes, 64 variables, 255 different numbers and a stack of 32, and must be Ambient: Reactive stays in Studio.`;
     fitRes.detail = (moving
         ? `Stored lights repeat every ${a.play} ms${a.looped ? '' : ' (no loop found, so 3 s are used)'}. Keys: ${c.breathe} fade in and out, ${c.blink} blink, ${c.solid} stay steady, ${c.off} stay off.`
         : `Stored lights: ${c.solid} keys steady, ${c.off} off.`)
         + `<br>GLIDE4RMK's own “like the effect” number, a more forgiving measure: ${pct(res.plain)}.`
-        + (ci ? `<br><b>${ci.board} cells:</b> this scheme lights ${ci.cells} of ${ci.full} keys, so it needs ${ci.cells} cells per layer. The keyboard holds ${RMK_CELL_LIMIT} cells across all layers combined, which is ${ci.layers === Infinity ? 'any number of layers' : ci.layers + ' layer' + (ci.layers === 1 ? '' : 's') + ' like this one'}. Both halves must run the same firmware build.` : '');
+        + (ci ? `<br><b>${ci.board} cells:</b> this scheme lights ${ci.cells} of ${ci.full} keys, so it needs ${ci.cells} cells per layer. The keyboard holds ${RMK_CELL_LIMIT} cells across all layers combined, which is ${ci.layers === Infinity ? 'any number of layers' : ci.layers + ' layer' + (ci.layers === 1 ? '' : 's') + ' like this one'}. A fully lit layer is ${ci.full} cells (${ci.half} LEDs per half), so ${ci.fullLayers} full layers fit (${ci.fullLayers * ci.full} used, ${ci.spare} spare). Both halves must run the same firmware build; the left half passes the stored lights to the right.`
+            + `<br><b>Today (stored lights):</b> an approximation, drawn over the keyboard's own RGB effect. Keys with no light show that effect, so turn it off with the On toggle in RGB Effects if the scheme should replace it. Putting lights on a layer replaces that layer's lights. Nothing is live until you press Send in GLIDE. Studio looks for a loop of up to about 6 s, sampled every 50 ms; keys too dark at their brightest are left unlit.`
+            + `<br><b>Later (Custom effect, option 13):</b> the effect runs as a program, with no cells and no ${RMK_CELL_LIMIT} limit. Code rules: use <code>Math.pow</code> and <code>fmod</code> rather than <code>**</code> and <code>%</code>, write numbers with a decimal point (<code>1.0</code>), keep a <code>/*CONFIG … CONFIG*/</code> block with slider, color or select controls, return a CSS colour or <code>'transparent'</code>, and change only numbers while the effect runs, not text.` : '');
 
     const hints = [];
     if (shiftShare >= FIT_SHIFT_SHARE) hints.push(`Colour changes over time on ${shifting} of ${lit} lit keys. A stored light holds one colour, so those shifts are lost.`);
     if (effectMoves && !a.looped) hints.push('The effect does not seem to repeat within 6 seconds. Set its real length in the <i>loop</i> box next to <i>Preview as</i>.');
     if (effectMoves && kind === 'poor' && shiftShare < FIT_SHIFT_SHARE) hints.push('Effects that are a pulse of one colour sweeping across the board translate best.');
     if (ci) {
+        const src = (ch => ch.editorEl ? ch.editorEl.value : '')(channels.ambient).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '');
+        if (/\*\*|%/.test(src)) hints.push('The firmware notes say not to use <code>**</code> or <code>%</code> in effects for the Custom effect: use <code>Math.pow</code> and <code>fmod</code>. Studio\'s own compiler accepts both, so it will not warn you.');
         if (ci.cells > RMK_CELL_LIMIT * 0.5) hints.push(`${ci.cells} lit keys use ${Math.round(ci.cells / RMK_CELL_LIMIT * 100)}% of the ${RMK_CELL_LIMIT}-cell limit on one layer. Light fewer keys: return <code>transparent</code> for keys that should be off, and the keyboard's own effect shows through them.`);
         if (ci.cells > 60) hints.push('Big tables may fail to save: the firmware writes the whole table to flash before replying, and a large send timed out on the Glove80. Small tables commit fine. Where it starts to fail is not measured, and the Go60 may differ.');
         if (effectMoves && !a.looped) hints.push('Use one exact period for all brightness, such as 3 s: <code>6.2831853 * t / period</code>. Mixed periods never repeat.');
@@ -2249,7 +2255,9 @@ function rmkChannelCode(name) {
     return code + '\n';
 }
 function rmkEffectCode() {
-    const ambientHead = '// Paste into GLIDE4RMK: Layout properties -> RGB Studio.\n';
+    const hwci = rmkCellInfo(0);
+    const ambientHead = '// Paste into GLIDE4RMK: Layout properties -> RGB Studio.\n'
+        + (hwci ? `// ${hwci.board} today: stored per-key lights, ${RMK_CELL_LIMIT} cells across all layers (${hwci.full} per fully lit layer). Fixed colour per key, one exact loop period, no fast noise, transparent for unlit keys.\n` : '');
     const reactiveHead = '// REACTIVE effect (answers key presses). GLIDE4RMK does not run Reactive effects yet and rejects this code on paste.\n'
         + '// It is shown here so you can copy it, keep it, or use it once the keyboard side supports key presses.\n';
     if (rmkWhich === 'reactive') return reactiveHead + rmkChannelCode('reactive');
@@ -2263,6 +2271,7 @@ function rmkEffectCode() {
 }
 
 function rmkGenerate() {
+    if (typeof fitCheck !== 'undefined' && fitCheck.hw !== document.getElementById('hwSelect').value) { fitCheck.hw = document.getElementById('hwSelect').value; if (typeof kbFitInvalidate === 'function') kbFitInvalidate(); }
     const whichEl = document.getElementById('rmkCodeWhich');
     if (whichEl) whichEl.value = rmkWhich;
     const subEl = document.getElementById('rmkCodeSub');
