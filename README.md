@@ -169,6 +169,23 @@ The LED table (`RMK_LEDS` in `keyboard-layouts.js`) maps each key in `GEO` order
 
 ---
 
+### Glove80 and Go60: what to design for
+
+The firmware on these boards has no Custom effect yet, so a scheme is stored as per-key lights (a Solid colour or one Breathe each), drawn over the keyboard's current RGB effect. Studio shows what that costs under **Details** in the RMK tab, and the scene TOML header repeats it.
+
+- **160 cells in total, across all layers.** One cell is one lit key on one layer. A full layer is 80 cells on the Glove80 and 60 on the Go60. GLIDE refuses to send more than 160.
+- **Both halves must run the same firmware build.**
+- **Keep each key's colour fixed over time.** A drifting hue is lost (the "kept" score drops).
+- **Loop exactly.** Use one period for all brightness, for example `6.2831853 * t / period` with a period of 3 s.
+- **No fast noise or random sparkles.** They cannot be stored.
+- **Return `transparent` for keys that should be off.** Dark keys are not stored, and the keyboard's own effect shows through. Fewer lit keys also means fewer cells.
+- **Big tables may fail to save.** A large send timed out at `commit_lighting_scene_replace` on the Glove80. Small tables commit fine. Where it starts to fail is not measured, and the Go60 may differ. If a send hangs, set `localStorage["rynk:debug"] = "1"` in the browser console and copy the log.
+- **Custom effect (option 13)** exists only in open PR #30 on `moergo-rmk`, not yet built or tested. It needs both halves reflashed and is off by default on the Go60. Once it runs, effects play as programs with no cell limit ("Runs effect programs").
+
+To test: clear per-key lights on other layers, paste the effect into RGB Studio, **Put on base**, **Send**, turn the keyboard's own effect off if the scheme should replace it, and check both halves.
+
+The 160-cell per-layer details are not verified on hardware, and the flash-save explanation comes from reading the code, not from a measurement.
+
 ## 🔍 Preview as the keyboard
 
 Studio plays your effect exactly: every key's colour is worked out many times a second. What a keyboard does depends on its firmware, and **Preview as** shows both cases (the same two views as GLIDE4RMK's *RGB Studio* tab, *On the keyboard* and *In Studio*):

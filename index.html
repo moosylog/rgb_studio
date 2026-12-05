@@ -943,7 +943,7 @@ function switchTab(tab) {
 let currentExport = 'rmk', currentRmkOut = 'code';
 try { currentExport = localStorage.getItem('rgbstudio.export') || 'rmk'; currentRmkOut = localStorage.getItem('rgbstudio.rmkOut') || 'code'; } catch (e) {}
 const RMK_HELP = {
-    code: 'Copy the code below, then paste it into <a href="https://github.com/moosylog/glide4rmk" target="_blank" rel="noopener">GLIDE4RMK</a> under <i>Layout properties → RGB Studio</i>. Pick your keyboard\'s firmware below: the board shows how it will look. GLIDE4RMK only runs Ambient code for now; the Reactive code can be shown too, but it is for Studio.',
+    code: 'Copy the code below, then paste it into <a href="https://github.com/moosylog/glide4rmk" target="_blank" rel="noopener">GLIDE4RMK</a> under <i>Layout properties → RGB Studio</i>. Pick your keyboard\'s firmware below: the board shows how it will look. On Glove80 and Go60 the firmware has no Custom effect yet, so the scheme is stored as per-key lights (160 cells across all layers): see the cell count under Details. GLIDE4RMK only runs Ambient code for now; the Reactive code can be shown too, but it is for Studio.',
     scene: 'One still frame as TOML for moergo-config (Glove80 and Go60). Add it to <code>config/glove80.toml</code> or <code>config/go60.toml</code> (it needs a <code>[lighting]</code> section), then run <code>just diff</code> and <code>just apply</code>. It is not effect code, so it does not go into GLIDE4RMK.',
     fx: 'The closest built-in PaletteFX effect, as TOML for moergo-config (Glove80 and Go60). Add it to <code>config/glove80.toml</code> or <code>config/go60.toml</code>, then run <code>just diff</code> and <code>just apply</code>. It is not effect code, so it does not go into GLIDE4RMK.'
 };
@@ -2015,6 +2015,17 @@ const FIT_POOR = 0.4;          // less than this kept: does not store well (the 
 const FIT_SHIFT_SHARE = 0.25;  // this share of lit keys changing colour: cannot be 'good'
 const FIT_SHIFT_HEAVY = 0.75;  // this share: a rainbow, which a breathe cannot show
 
+// Glove80 and Go60 firmware today: no Custom effect, so a scheme is stored as per-key lights.
+const RMK_CELL_LIMIT = 160;   // lit keys across ALL layers combined; GLIDE4RMK refuses to send more
+/** What the stored lights cost on Glove80 / Go60 (null for other boards): cells = lit keys on this layer. */
+function rmkCellInfo(cells) {
+    const hw = document.getElementById('hwSelect').value, tbl = (typeof RMK_LEDS !== 'undefined') ? RMK_LEDS[hw] : null;
+    if (!tbl || (hw !== 'glove80' && hw !== 'go60')) return null;
+    const board = hw === 'glove80' ? 'Glove80' : 'Go60';
+    const layers = cells ? Math.floor(RMK_CELL_LIMIT / cells) : Infinity;
+    return { board, full: tbl.length, cells, layers, over: cells > RMK_CELL_LIMIT };
+}
+
 function fitCheckVisible() {
     const on = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('active'); };
     return on('content-export') && on('content-rmk') && on('rmkout-code');
@@ -2146,15 +2157,23 @@ function fitCheckCompute() {
     fitRes.fit = { pill: `${pct(res.match)} kept`, kind, canPreview: true, text: verdict,
         title: 'How much of the effect\'s light the stored version keeps. Light that is shown or missing counts; a dark key that stays dark does not.' };
 
+    const ci = rmkCellInfo(c.solid + c.blink + c.breathe);
+    if (ci) fitRes.program.text += ` On ${ci.board} this needs the Custom effect (option 13), which only exists in open PR #30 on moergo-rmk: both halves must be reflashed, and on the Go60 it is off by default (the left half has about 2.5 KB of flash spare).`;
     fitRes.detail = (moving
         ? `Stored lights repeat every ${a.play} ms${a.looped ? '' : ' (no loop found, so 3 s are used)'}. Keys: ${c.breathe} fade in and out, ${c.blink} blink, ${c.solid} stay steady, ${c.off} stay off.`
         : `Stored lights: ${c.solid} keys steady, ${c.off} off.`)
-        + `<br>GLIDE4RMK's own “like the effect” number, a more forgiving measure: ${pct(res.plain)}.`;
+        + `<br>GLIDE4RMK's own “like the effect” number, a more forgiving measure: ${pct(res.plain)}.`
+        + (ci ? `<br><b>${ci.board} cells:</b> this scheme lights ${ci.cells} of ${ci.full} keys, so it needs ${ci.cells} cells per layer. The keyboard holds ${RMK_CELL_LIMIT} cells across all layers combined, which is ${ci.layers === Infinity ? 'any number of layers' : ci.layers + ' layer' + (ci.layers === 1 ? '' : 's') + ' like this one'}. Both halves must run the same firmware build.` : '');
 
     const hints = [];
     if (shiftShare >= FIT_SHIFT_SHARE) hints.push(`Colour changes over time on ${shifting} of ${lit} lit keys. A stored light holds one colour, so those shifts are lost.`);
     if (effectMoves && !a.looped) hints.push('The effect does not seem to repeat within 6 seconds. Set its real length in the <i>loop</i> box next to <i>Preview as</i>.');
     if (effectMoves && kind === 'poor' && shiftShare < FIT_SHIFT_SHARE) hints.push('Effects that are a pulse of one colour sweeping across the board translate best.');
+    if (ci) {
+        if (ci.cells > RMK_CELL_LIMIT * 0.5) hints.push(`${ci.cells} lit keys use ${Math.round(ci.cells / RMK_CELL_LIMIT * 100)}% of the ${RMK_CELL_LIMIT}-cell limit on one layer. Light fewer keys: return <code>transparent</code> for keys that should be off, and the keyboard's own effect shows through them.`);
+        if (ci.cells > 60) hints.push('Big tables may fail to save: the firmware writes the whole table to flash before replying, and a large send timed out on the Glove80. Small tables commit fine. Where it starts to fail is not measured, and the Go60 may differ.');
+        if (effectMoves && !a.looped) hints.push('Use one exact period for all brightness, such as 3 s: <code>6.2831853 * t / period</code>. Mixed periods never repeat.');
+    }
     fitRes.hints = hints;
     fitRender();
 }
@@ -2295,6 +2314,13 @@ function rmkGenerate() {
     let out = `# RGB Lighting Studio -> RMK: "${rmkLabel('ambientPresetSelect')}" at t=${t}s, ${board}, layer ${layer} (${cells.length} of ${tbl.length} LEDs)\n`;
     out += inline ? `# Goes inside the existing [lighting] table of config/${hw}.toml as its scene = [...] list.\n`
                   : `# Append to config/${hw}.toml (needs a [lighting] section), then: just diff && just apply\n`;
+    const sci = rmkCellInfo(cells.length);
+    if (sci) {
+        out += `# Cells: ${cells.length} on layer ${layer}. ${board} holds ${RMK_CELL_LIMIT} cells across all layers combined; GLIDE refuses to send more.\n`;
+        if (sci.over) out += `# WARNING: over the limit. Light fewer keys.\n`;
+        out += '# No Custom effect in current firmware, so this is a still frame of per-key lights. Both halves must run the same firmware build.\n';
+        if (cells.length > 60) out += '# Big tables may fail to save (flash commit timed out on Glove80). If a send hangs: localStorage["rynk:debug"] = "1", then copy the log.\n';
+    }
     out += '# A scene replaces the layer\'s previous cells; skipped dark keys let lower-priority lighting (PaletteFX) show through.\n';
     if (inline) out += 'scene = [\n' + cells.map(c => `  { layer = ${layer}, led = ${c.led}, color = "${c.hex}" },  # ${c.label}`).join('\n') + '\n]\n';
     else out += cells.map(c => `\n[[lighting.scene]]\nlayer = ${layer}\nled = ${c.led}  # ${c.label}\ncolor = "${c.hex}"`).join('\n') + '\n';
