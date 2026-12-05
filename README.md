@@ -186,6 +186,8 @@ Numbers by board: Glove80 has 80 LEDs (40 per half) and Go60 has 60 (30 per half
 
 **Custom effect limits (when it exists):** a program is at most 1024 bytes, 64 variables, 255 different numbers and a stack of 32. The effect must be Ambient; Reactive is Studio-only. Code rules from the firmware notes: use `Math.pow` and `fmod` instead of `**` and `%`, write numbers with a decimal point (`1.0`), keep a `/*CONFIG ... CONFIG*/` block with `slider`, `color` or `select` controls, return a CSS colour or `'transparent'`, and change only numbers while the effect runs, not text. Studio's own compiler accepts `**`, `%` and whole numbers, so it does not warn about those; only the firmware notes do (Studio adds a hint for `**` and `%`).
 
+In the RMK tab's Details, the **Cells** row adds it up the way GLIDE does: this scheme's cells times the number of layers it is on, plus cells already on other layers. It turns red above 160 (GLIDE's "needs 204, holds 160"). A send refused with a number that is a multiple of the scheme's cell count usually means the scheme ended up on several layers.
+
 To test: clear per-key lights on other layers, paste the effect into RGB Studio, **Put on base**, **Send**, turn the keyboard's own effect off if the scheme should replace it, and check both halves.
 
 The 160-cell per-layer details are not verified on hardware, and the flash-save explanation comes from reading the code, not from a measurement.
