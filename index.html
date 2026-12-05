@@ -140,6 +140,9 @@
         .rmk-help a { color: var(--accent); }
         .rmk-note { margin: 0; padding: 6px 15px; font: 12px/1.5 sans-serif; border-bottom: 1px solid var(--border); background: var(--accent-glow); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         .rmk-note[hidden] { display: none; }
+        .fit-cells { margin: 8px 0; font: 12px/1.6 sans-serif; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+        .fit-cells[hidden] { display: none; }
+        .fit-cells.over #fitCellsOut { color: #e5484d; font-weight: bold; }
         .rmk-note button { font: inherit; font-weight: bold; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
         .rmk-note button:hover, .rmk-note button:focus-visible { background: var(--accent-glow); }
         .fit-row { display: flex; align-items: center; gap: 6px 10px; padding: 8px 15px; flex-wrap: wrap; }
@@ -520,6 +523,12 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                     <div class="fit-card">
                         <span class="fit-pill" id="fitScore" role="status" aria-live="polite">Checking…</span>
                         <div class="fit-card-body"><div class="fit-card-text" id="fitVerdict"></div></div>
+                    </div>
+                    <div class="fit-cells" id="fitCells" hidden>
+                        <b id="fitCellsBoard">Cells</b>:
+                        <label>this scheme on <input type="number" id="fitCellsLayers" value="1" min="1" max="32" style="width:52px" oninput="rmkCellBudget()"> layer(s)</label>
+                        <label>+ <input type="number" id="fitCellsOther" value="0" min="0" max="160" style="width:60px" oninput="rmkCellBudget()"> cells already on other layers</label>
+                        <span id="fitCellsOut" role="status" aria-live="polite"></span>
                     </div>
                     <ul class="fit-hints" id="fitHints"></ul>
                     <button class="fit-toggle" id="fitExplainBtn" aria-expanded="false" aria-controls="fitExplain" onclick="fitExplainToggle()"><span class="chev" aria-hidden="true">▸</span> Details, and why it can look different from Studio</button>
@@ -2067,7 +2076,7 @@ function fitEffectMoves(frames) {
 // The check's two answers, one per kind of firmware; the toggle picks which one is shown.
 let fitFw = 'program';
 try { fitFw = localStorage.getItem('rgbstudio.fitFw') === 'fit' ? 'fit' : 'program'; } catch (e) {}
-const fitRes = { program: null, fit: null, detail: '', hints: [] };   // each answer: { pill, kind, text, canPreview }
+const fitRes = { program: null, fit: null, detail: '', hints: [], cells: null };   // each answer: { pill, kind, text, canPreview }
 
 function fitRender() {
     const score = document.getElementById('fitScore');
@@ -2081,6 +2090,7 @@ function fitRender() {
         if (r.title) score.title = r.title; else score.removeAttribute('title');
         document.getElementById('fitVerdict').textContent = r.text;
     }
+    rmkCellBudget();
     document.getElementById('fitDetail').innerHTML = fitRes.detail;
     document.getElementById('fitHints').innerHTML = (fitFw === 'fit' ? fitRes.hints : []).map((h) => '<li>' + h + '</li>').join('');
 }
@@ -2126,7 +2136,7 @@ function fitCheckCompute() {
     const ach = channels.ambient;
     const none = (why, detail) => {
         const r = { pill: 'n/a', kind: '', text: why, canPreview: false };
-        fitRes.program = r; fitRes.fit = r; fitRes.detail = detail || ''; fitRes.hints = [];
+        fitRes.program = r; fitRes.fit = r; fitRes.detail = detail || ''; fitRes.hints = []; fitRes.cells = null;
         fitRender();
     };
     if (ach.errorMsg) return none('The Ambient code has an error, so there is nothing to export.');
@@ -2160,6 +2170,7 @@ function fitCheckCompute() {
         title: 'How much of the effect\'s light the stored version keeps. Light that is shown or missing counts; a dark key that stays dark does not.' };
 
     const ci = rmkCellInfo(c.solid + c.blink + c.breathe);
+    fitRes.cells = ci ? ci.cells : null;
     if (ci) fitRes.program.text += ` On ${ci.board} this needs the Custom effect (option 13), which only exists in open PR #30 on moergo-rmk: both halves must be reflashed, and on the Go60 it is off by default (the left half has about 2.5 KB of flash spare). A program holds at most ${KBF_PROGRAM_MAX} bytes, 64 variables, 255 different numbers and a stack of 32, and must be Ambient: Reactive stays in Studio.`;
     fitRes.detail = (moving
         ? `Stored lights repeat every ${a.play} ms${a.looped ? '' : ' (no loop found, so 3 s are used)'}. Keys: ${c.breathe} fade in and out, ${c.blink} blink, ${c.solid} stay steady, ${c.off} stay off.`
@@ -2268,6 +2279,23 @@ function rmkEffectCode() {
             + '\n' + bar + '// 2. REACTIVE (Studio only for now)\n' + bar + rmkChannelCode('reactive');
     }
     return ambientHead + '// Ambient only. Reactive effects are not included: pick "Reactive" or "Ambient + Reactive" above to show them.\n' + rmkChannelCode('ambient');
+}
+
+/** The total GLIDE counts: this scheme's cells on each layer it is on, plus lights already on other layers. */
+function rmkCellBudget() {
+    const box = document.getElementById('fitCells');
+    if (!box) return;
+    const ci = fitRes.cells == null ? null : rmkCellInfo(fitRes.cells);
+    box.hidden = !ci;
+    if (!ci) return;
+    const num = (id, lo, hi) => Math.min(hi, Math.max(lo, parseInt(document.getElementById(id).value) || lo));
+    const layers = num('fitCellsLayers', 1, 32), other = num('fitCellsOther', 0, RMK_CELL_LIMIT);
+    const total = ci.cells * layers + other, over = total > RMK_CELL_LIMIT;
+    document.getElementById('fitCellsBoard').textContent = ci.board + ' cells';
+    box.classList.toggle('over', over);
+    document.getElementById('fitCellsOut').textContent = `= ${total} of ${RMK_CELL_LIMIT}` + (over
+        ? `. GLIDE would refuse this: it needs ${total}, holds ${RMK_CELL_LIMIT}. Use fewer layers or light fewer keys (at most ${Math.max(0, Math.floor((RMK_CELL_LIMIT - other) / layers))} lit keys per layer).`
+        : `. Fits, with ${RMK_CELL_LIMIT - total} cells spare.`);
 }
 
 function rmkGenerate() {
