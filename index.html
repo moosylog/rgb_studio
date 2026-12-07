@@ -571,6 +571,7 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                         Layer: <input type="number" id="rmk-layer" value="0" min="0" max="31" oninput="rmkGenerate()">
                         t (s): <input type="number" id="rmk-t" value="0" min="0" step="0.1" oninput="rmkGenerate()">
                         <label class="toggle-label"><input type="checkbox" id="rmk-skip" checked onchange="rmkGenerate()"> skip dark</label>
+                        <label title="The keyboard keeps at most 64 different lights across all layers. Colours are rounded until this many remain; fewer leaves room for other layers.">colours ≤ <input type="number" id="rmk-colours" value="64" min="1" max="64" style="width:52px" oninput="rmkGenerate()"></label>
                         <select id="rmk-fmt" aria-label="Scene format" onchange="rmkGenerate()"><option value="tables">[[tables]]</option><option value="inline">inline</option></select>
                     </div>
                     <button class="btn-accent" onclick="copyCode('rmkSceneCode', this)">📋 Copy Scene</button>
@@ -589,7 +590,7 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                             <option value="reactive">Reactive</option>
                         </select>
                         FX: <select id="rmk-fx" aria-label="PaletteFX effect" onchange="rmkGenerate()"></select>
-                        Palette: <input type="text" id="rmk-palette" value="Polarized" style="width:90px" oninput="rmkGenerate()">
+                        Palette: <select id="rmk-palette" aria-label="Palette" onchange="rmkGenerate()"></select>
                         Speed: <input type="number" id="rmk-speed" value="32" min="0" max="255" oninput="rmkGenerate()">
                     </div>
                     <button class="btn-accent" onclick="copyCode('rmkFxCode', this)">📋 Copy FX</button>
@@ -2025,8 +2026,14 @@ const FIT_POOR = 0.4;          // less than this kept: does not store well (the 
 const FIT_SHIFT_SHARE = 0.25;  // this share of lit keys changing colour: cannot be 'good'
 const FIT_SHIFT_HEAVY = 0.75;  // this share: a rainbow, which a breathe cannot show
 
-// Glove80 and Go60 firmware today: no Custom effect, so a scheme is stored as per-key lights.
-const RMK_CELL_LIMIT = 160;   // lit keys across ALL layers combined; GLIDE4RMK refuses to send more
+// Glove80 and Go60 firmware today: no Custom effect, so a scheme is stored as per-key lights. What that
+// firmware holds (moergo-rmk ba1bca3, its RMK 39eeadc), the same on both boards:
+const RMK_CELL_LIMIT = 160;   // lit keys across ALL layers combined (BOARD_SCENE_CAPACITY); GLIDE4RMK refuses to send more
+const RMK_LIGHT_LIMIT = 64;   // different lights (colour and timing) those cells may use at once (RMK SCENE_STYLE_CAP);
+                              // the keyboard refuses a table that needs more, and does not report this limit
+const RMK_RIGHT_LIMIT = 105;  // right-half cells and status rules, all layers together, the left half can pass on to the
+                              // right half at once (its split queue of 112, less 7); above it the right half keeps its old
+                              // lights. A firmware fix that sends them in waves is proposed upstream.
 /** What the stored lights cost on Glove80 / Go60 (null for other boards): cells = lit keys on this layer. */
 function rmkCellInfo(cells) {
     const hw = document.getElementById('hwSelect').value, tbl = (typeof RMK_LEDS !== 'undefined') ? RMK_LEDS[hw] : null;
@@ -2035,6 +2042,37 @@ function rmkCellInfo(cells) {
     const layers = cells ? Math.floor(RMK_CELL_LIMIT / cells) : Infinity;
     const fullLayers = Math.floor(RMK_CELL_LIMIT / tbl.length);
     return { board, full: tbl.length, half: tbl.length / 2, cells, layers, fullLayers, spare: RMK_CELL_LIMIT - fullLayers * tbl.length, over: cells > RMK_CELL_LIMIT };
+}
+
+/** Of the stored lights: how many different ones (colour and timing; the keyboard keeps each once, at most
+ *  RMK_LIGHT_LIMIT) and how many sit on the right half (RMK LED id in the second half of RMK_LEDS). */
+function rmkLightShare(lights, lit) {
+    const tbl = RMK_LEDS[document.getElementById('hwSelect').value] || [];
+    const half = tbl.length / 2, different = new Set();
+    let right = 0;
+    lights.forEach((l, j) => {
+        if (!l) return;
+        different.add(l.kind === 'solid' ? 's' + l.c.map(Math.round).join(',') : [l.kind, ...l.c.map(Math.round), l.period, l.phase].join(','));
+        const row = tbl[lit[j].i];
+        if (row && row[2] >= half) right++;
+    });
+    return { different: different.size, right };
+}
+
+/** The colours with each channel rounded to coarser steps until at most `limit` different ones remain; past
+ *  the coarsest rounding, the `limit` most common colours stay and every other takes the nearest of them. */
+function rmkFewerColours(colours, limit) {
+    const key = (c) => c.join(',');
+    let rounded = colours;
+    for (let step = 1; step <= 256; step *= 2) {
+        rounded = colours.map((c) => c.map((v) => Math.min(255, Math.round(v / step) * step)));
+        if (new Set(rounded.map(key)).size <= limit) return { colours: rounded, step };
+    }
+    const counts = new Map();
+    for (const c of rounded) counts.set(key(c), (counts.get(key(c)) || 0) + 1);
+    const kept = [...counts].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([k]) => k.split(',').map(Number));
+    const nearest = (c) => kept.reduce((best, k) => (k.reduce((d, v, j) => d + (v - c[j]) ** 2, 0) < best.reduce((d, v, j) => d + (v - c[j]) ** 2, 0) ? k : best));
+    return { colours: rounded.map(nearest), step: 512 };
 }
 
 function fitCheckVisible() {
@@ -2171,12 +2209,14 @@ function fitCheckCompute() {
 
     const ci = rmkCellInfo(c.solid + c.blink + c.breathe);
     fitRes.cells = ci ? ci.cells : null;
+    const share = ci ? rmkLightShare(res.lights, a.lit) : null;
     if (ci) fitRes.program.text += ` On ${ci.board} this needs the Custom effect (option 13), which only exists in open PR #30 on moergo-rmk: both halves must be reflashed, and on the Go60 it is off by default (the left half has about 2.5 KB of flash spare). A program holds at most ${KBF_PROGRAM_MAX} bytes, 64 variables, 255 different numbers and a stack of 32, and must be Ambient: Reactive stays in Studio.`;
     fitRes.detail = (moving
         ? `Stored lights repeat every ${a.play} ms${a.looped ? '' : ' (no loop found, so 3 s are used)'}. Keys: ${c.breathe} fade in and out, ${c.blink} blink, ${c.solid} stay steady, ${c.off} stay off.`
         : `Stored lights: ${c.solid} keys steady, ${c.off} off.`)
         + `<br>GLIDE4RMK's own “like the effect” number, a more forgiving measure: ${pct(res.plain)}.`
         + (ci ? `<br><b>${ci.board} cells:</b> this scheme lights ${ci.cells} of ${ci.full} keys, so it needs ${ci.cells} cells per layer. The keyboard holds ${RMK_CELL_LIMIT} cells across all layers combined, which is ${ci.layers === Infinity ? 'any number of layers' : ci.layers + ' layer' + (ci.layers === 1 ? '' : 's') + ' like this one'}. A fully lit layer is ${ci.full} cells (${ci.half} LEDs per half), so ${ci.fullLayers} full layers fit (${ci.fullLayers * ci.full} used, ${ci.spare} spare). Both halves must run the same firmware build; the left half passes the stored lights to the right.`
+            + `<br><b>Different lights:</b> ${share.different} of the ${RMK_LIGHT_LIMIT} the keyboard holds across all layers (each colour and timing counts once). <b>Right half:</b> ${share.right} of these cells are on it.`
             + `<br><b>Today (stored lights):</b> an approximation, drawn over the keyboard's own RGB effect. Keys with no light show that effect, so turn it off with the On toggle in RGB Effects if the scheme should replace it. Putting lights on a layer replaces that layer's lights. Nothing is live until you press Send in GLIDE. Studio looks for a loop of up to about 6 s, sampled every 50 ms; keys too dark at their brightest are left unlit.`
             + `<br><b>Later (Custom effect, option 13):</b> the effect runs as a program, with no cells and no ${RMK_CELL_LIMIT} limit. Code rules: use <code>Math.pow</code> and <code>fmod</code> rather than <code>**</code> and <code>%</code>, write numbers with a decimal point (<code>1.0</code>), keep a <code>/*CONFIG … CONFIG*/</code> block with slider, color or select controls, return a CSS colour or <code>'transparent'</code>, and change only numbers while the effect runs, not text.` : '');
 
@@ -2188,7 +2228,9 @@ function fitCheckCompute() {
         const src = (ch => ch.editorEl ? ch.editorEl.value : '')(channels.ambient).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '');
         if (/\*\*|%/.test(src)) hints.push('The firmware notes say not to use <code>**</code> or <code>%</code> in effects for the Custom effect: use <code>Math.pow</code> and <code>fmod</code>. Studio\'s own compiler accepts both, so it will not warn you.');
         if (ci.cells > RMK_CELL_LIMIT * 0.5) hints.push(`${ci.cells} lit keys use ${Math.round(ci.cells / RMK_CELL_LIMIT * 100)}% of the ${RMK_CELL_LIMIT}-cell limit on one layer. Light fewer keys: return <code>transparent</code> for keys that should be off, and the keyboard's own effect shows through them.`);
-        if (ci.cells > 60) hints.push('Big tables may fail to save: the firmware writes the whole table to flash before replying, and a large send timed out on the Glove80. Small tables commit fine. Where it starts to fail is not measured, and the Go60 may differ.');
+        if (share.different > RMK_LIGHT_LIMIT) hints.push(`The keyboard will refuse this: its ${ci.cells} lights are ${share.different} different colours and timings, and it keeps at most ${RMK_LIGHT_LIMIT} across all layers. Use fewer colours (a rainbow across every key needs one each), or let keys share a colour.`);
+        else if (share.different > RMK_LIGHT_LIMIT / 2) hints.push(`${share.different} different lights use much of the ${RMK_LIGHT_LIMIT} the keyboard keeps for all layers together, so other layers' lights may not fit beside them.`);
+        if (share.right > RMK_RIGHT_LIMIT / 2) hints.push(`${share.right} of these lights are on the right half. Today's firmware passes at most about ${RMK_RIGHT_LIMIT} right-half lights and status rules (all layers together) on to the right half; above that the right half keeps its old lights and only the left half changes. GLIDE4RMK says so after Send.`);
         if (effectMoves && !a.looped) hints.push('Use one exact period for all brightness, such as 3 s: <code>6.2831853 * t / period</code>. Mixed periods never repeat.');
     }
     fitRes.hints = hints;
@@ -2215,17 +2257,31 @@ function fitExplainToggle() {
 // --- 8. RMK export (Glove80 / Go60 runtime TOML for moergo-config) ---
 // Snapshot: render the Ambient layer at time t -> [[lighting.scene]] cells (RMK_LEDS: GEO index -> matrix key + LED id).
 // FX: closest compiled PaletteFX effect + params. Effect/param names are checked by the keyboard (`just diff`).
-const RMK_EFFECTS = ['Reactive', 'Ripple', 'Shockwave', 'Vortex', 'Rain', 'Crosshair', 'Comet', 'Keyfall'];
+// The firmware's effects and palettes, in its own order (rmk-palettefx effects/cycle.rs, palettes/).
+const RMK_EFFECTS = ['Gradient', 'Flow', 'Vortex', 'Sparkle', 'Ripple', 'Rain', 'Reactive', 'Crosshair', 'Tracer', 'Keyfall', 'Shockwave', 'Comet'];
+const RMK_PALETTES = ['Afterburn', 'Amber', 'Bad Wolf', 'Carnival', 'Classic', 'Dracula', 'Groovy', 'Not Pink', 'Phosphor', 'Polarized', 'Rose Gold', 'Sport', 'Synthwave', 'Thermal', 'Viridis', 'Watermelon'];
+// Each parameter's range as the firmware takes it (rmk-palettefx effects/*.rs, MINS and MAXES).
+const RMK_PARAM_RANGES = {
+    Crosshair: { 'Motion': [0, 3], 'Duration x10ms': [4, 255], 'Arm width': [0, 48], 'Pulse width': [4, 192], 'Crosses': [1, 16], 'Arm hue': [0, 255], 'Key hue': [0, 255] },
+    Comet: { 'Lag x10ms': [4, 120], 'Distance pace': [0, 255], 'Momentum': [0, 255], 'Trail x10ms': [0, 80], 'Head size': [4, 40], 'Linger x10ms': [4, 255] },
+    Rain: { 'Drops': [1, 32], 'Spawn x10ms': [1, 255], 'Trail': [16, 255], 'Width': [4, 64], 'Rain hue': [0, 255] },
+    Keyfall: { 'Gravity': [0, 3] },
+};
 const RMK_FX_MAP = {
     reactive: { rmkCrosshair: ['Crosshair', 'same params'], rmkComet: ['Comet', 'same params'], rmkKeyfall: ['Keyfall', 'same params'], rowColumnCross: ['Crosshair', 'close'], sparkTrail: ['Comet', 'close'], keyFlash: ['Reactive', 'approximate'], globalFlashPulse: ['Reactive', 'approximate'],
         pulseHold: ['Reactive', 'approximate'], heatMapGlow: ['Reactive', 'approximate'], colorSplashChord: ['Reactive', 'approximate'], confettiScatter: ['Reactive', 'loose'],
         rippleBurst: ['Ripple', 'guess'], neighborCascade: ['Ripple', 'guess'], shockwaveBounce: ['Shockwave', 'guess'], bigBangExplosion: ['Shockwave', 'guess'],
         implosionPull: ['Vortex', 'guess'], chainLightning: ['Comet', 'loose'], windGust: ['Comet', 'loose'], starSpikes: ['Crosshair', 'loose'],
         shatterCrack: ['Crosshair', 'loose'], emberDebris: ['Keyfall', 'loose'] },
-    ambient: { rmkRain: ['Rain', 'same params'], ripple: ['Ripple', 'guess'], nebula: ['Vortex', 'guess'] }
+    ambient: { rmkRain: ['Rain', 'same params'], ripple: ['Ripple', 'guess'], nebula: ['Vortex', 'guess'], starry: ['Sparkle', 'close'], aurora: ['Flow', 'guess'], ocean: ['Flow', 'loose'] }
 };
 // Parameter names/defaults are the ones in config/glove80.toml and go60.toml; only Crosshair, Comet, Rain and Keyfall are visible there.
 function rmkParams(fx, p) {
+    const raw = rmkRawParams(fx, p), ranges = RMK_PARAM_RANGES[fx];
+    if (!raw || !ranges) return raw;
+    return Object.fromEntries(Object.entries(raw).map(([name, value]) => [name, clamp(Math.round(Number(value) || 0), ...(ranges[name] || [0, 255]))]));
+}
+function rmkRawParams(fx, p) {
     const hueSrc = p.hue !== undefined ? p.hue : (p.color || p.holdColor) ? parseHueDeg(p.color || p.holdColor) : null;
     const h = hueSrc === null ? null : clamp(Math.round(hueSrc / 360 * 255), 0, 255);
     const dur = p.duration !== undefined ? clamp(Math.round(p.duration * 100), 1, 255) : null;
@@ -2233,7 +2289,7 @@ function rmkParams(fx, p) {
     if (fx === 'Crosshair') return { 'Arm hue': v('armHue', h ?? 172), 'Arm width': v('armWidth', 8), 'Crosses': v('crosses', 4), 'Duration x10ms': dur ?? 16, 'Key hue': v('keyHue', 16), 'Motion': v('motion', 0), 'Pulse width': v('pulseWidth', 56) };
     if (fx === 'Comet') return { 'Lag x10ms': v('lag', 32), 'Distance pace': v('distancePace', 200), 'Momentum': v('momentum', 168), 'Trail x10ms': v('trail', 20), 'Head size': v('headSize', 14), 'Linger x10ms': v('linger', 80) };
     if (fx === 'Rain') return { 'Drops': v('drops', 6), 'Rain hue': v('rainHue', h ?? 172), 'Spawn x10ms': v('spawn', 30), 'Trail': v('trail', 128), 'Width': v('width', 14) };
-    if (fx === 'Keyfall') return { 'Gravity': v('gravity', 1) };
+    if (fx === 'Keyfall') return { 'Gravity': v('gravity', 0) };
     return null;
 }
 function parseHueDeg(hex) {
@@ -2326,6 +2382,11 @@ function rmkGenerate() {
     if (!sel.options.length) {
         sel.innerHTML = '<option value="auto">Auto (closest)</option>' + RMK_EFFECTS.map(e => `<option>${e}</option>`).join('');
     }
+    const paletteSel = document.getElementById('rmk-palette');
+    if (!paletteSel.options.length) {
+        paletteSel.innerHTML = RMK_PALETTES.map(n => `<option>${n}</option>`).join('');
+        paletteSel.value = 'Polarized';
+    }
     const hw = document.getElementById('hwSelect').value, tbl = RMK_LEDS[hw];
     if (!tbl) {
         const msg = '# The scene and FX TOML cover Glove80 and Go60. Pick one of them in the toolbar. (The effect code above works for any board.)';
@@ -2344,10 +2405,15 @@ function rmkGenerate() {
         const nx = (k.x - layoutBounds.minX) / layoutBounds.width, ny = (k.y - layoutBounds.minY) / layoutBounds.height;
         let c = black;
         if (ach.shaderFn) { try { c = over(parseCSSColor(ach.shaderFn(nx, ny, t, ach.params)), black); } catch (e) {} }
-        const hex = rmkHex(c);
-        if (skip && hex === '#000000') return;
-        cells.push({ led, hex, label: k.label || ('[' + row + ',' + col + ']') });
+        const rgb = [0, 1, 2].map((j) => Math.round(clamp(c[j], 0, 255)));
+        if (skip && rgb.every((v) => v === 0)) return;
+        cells.push({ led, rgb, label: k.label || ('[' + row + ',' + col + ']') });
     });
+    // The keyboard keeps each different colour once, at most RMK_LIGHT_LIMIT across all layers.
+    const colourLimit = clamp(parseInt(document.getElementById('rmk-colours').value) || RMK_LIGHT_LIMIT, 1, RMK_LIGHT_LIMIT);
+    const fewer = rmkFewerColours(cells.map((cell) => cell.rgb), colourLimit);
+    cells.forEach((cell, j) => { cell.hex = rmkHex(fewer.colours[j]); });
+    const colours = new Set(cells.map((cell) => cell.hex)).size, rightCells = cells.filter((cell) => cell.led >= tbl.length / 2).length;
     let out = `# RGB Lighting Studio -> RMK: "${rmkLabel('ambientPresetSelect')}" at t=${t}s, ${board}, layer ${layer} (${cells.length} of ${tbl.length} LEDs)\n`;
     out += inline ? `# Goes inside the existing [lighting] table of config/${hw}.toml as its scene = [...] list.\n`
                   : `# Append to config/${hw}.toml (needs a [lighting] section), then: just diff && just apply\n`;
@@ -2355,10 +2421,11 @@ function rmkGenerate() {
     if (sci) {
         out += `# Cells: ${cells.length} on layer ${layer}. ${board} holds ${RMK_CELL_LIMIT} cells across all layers combined; GLIDE refuses to send more.\n`;
         if (sci.over) out += `# WARNING: over the limit. Light fewer keys.\n`;
+        out += `# Colours: ${colours} different` + (fewer.step > 1 ? `, rounded to at most ${colourLimit}` : '') + `. ${board} keeps at most ${RMK_LIGHT_LIMIT} different lights across all layers; a table that needs more is refused.\n`;
+        out += `# Right half: ${rightCells} of these cells. Today's firmware passes at most about ${RMK_RIGHT_LIMIT} right-half cells and status rules (all layers together) on to the right half; above that only the left half changes.\n`;
         out += '# No Custom effect in current firmware, so this is a still frame of per-key lights. Both halves must run the same firmware build.\n';
-        if (cells.length > 60) out += '# Big tables may fail to save (flash commit timed out on Glove80). If a send hangs: localStorage["rynk:debug"] = "1", then copy the log.\n';
     }
-    out += '# A scene replaces the layer\'s previous cells; skipped dark keys let lower-priority lighting (PaletteFX) show through.\n';
+    out += '# Take out this layer\'s existing cells for these LEDs first: a key named twice on one layer is refused (duplicate scene cell). Skipped dark keys let lower-priority lighting (PaletteFX) show through.\n';
     if (inline) out += 'scene = [\n' + cells.map(c => `  { layer = ${layer}, led = ${c.led}, color = "${c.hex}" },  # ${c.label}`).join('\n') + '\n]\n';
     else out += cells.map(c => `\n[[lighting.scene]]\nlayer = ${layer}\nled = ${c.led}  # ${c.label}\ncolor = "${c.hex}"`).join('\n') + '\n';
     rmkSetOut('rmkSceneCode', 'rmkSceneHighlight', out);

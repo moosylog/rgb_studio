@@ -101,8 +101,8 @@ const AMBIENT_PRESETS = {
 {"drops": {"type": "slider", "min": 1, "max": 12, "value": 6, "step": 1},
  "rainHue": {"type": "slider", "min": 0, "max": 255, "value": 172, "step": 1},
  "spawn": {"type": "slider", "min": 5, "max": 100, "value": 30, "step": 1},
- "trail": {"type": "slider", "min": 0, "max": 255, "value": 128, "step": 1},
- "width": {"type": "slider", "min": 1, "max": 30, "value": 14, "step": 1}}
+ "trail": {"type": "slider", "min": 16, "max": 255, "value": 128, "step": 1},
+ "width": {"type": "slider", "min": 4, "max": 64, "value": 14, "step": 1}}
 CONFIG*/
 const col = Math.floor(nx * 17.0);
 const r1 = fmod(Math.abs(Math.sin(col * 12.9898 + 1.0)) * 43758.5453, 1.0);
@@ -535,41 +535,53 @@ return \`hsla(\${hue}, 100%, \${light}%, \${intensity})\`;`,
 
     // --- RMK PaletteFX look-alikes (parameter names/defaults follow moergo-config; behavior is approximated) ---
     rmkCrosshair: `// LABEL: ✚ RMK Crosshair
+// MODE: combined
+// MAX_AGE: 3
 /*CONFIG
 {"armHue": {"type": "slider", "min": 0, "max": 255, "value": 172, "step": 1},
- "armWidth": {"type": "slider", "min": 1, "max": 32, "value": 8, "step": 1},
- "crosses": {"type": "slider", "min": 1, "max": 8, "value": 4, "step": 1},
- "duration": {"type": "slider", "min": 0.1, "max": 2, "value": 0.4, "step": 0.01},
+ "armWidth": {"type": "slider", "min": 0, "max": 48, "value": 8, "step": 1},
+ "crosses": {"type": "slider", "min": 1, "max": 16, "value": 4, "step": 1},
+ "duration": {"type": "slider", "min": 0.04, "max": 2.55, "value": 0.16, "step": 0.01},
  "keyHue": {"type": "slider", "min": 0, "max": 255, "value": 16, "step": 1},
- "motion": {"type": "select", "options": {"Static": 0, "Sweep": 1}, "value": 0},
- "pulseWidth": {"type": "slider", "min": 8, "max": 255, "value": 56, "step": 1}}
+ "motion": {"type": "select", "options": {"Flash": 0, "Inward": 1, "Outward": 2, "Collapse": 3}, "value": 0},
+ "pulseWidth": {"type": "slider", "min": 4, "max": 192, "value": 56, "step": 1}}
 CONFIG*/
-if (!reactive.nearest) return 'transparent';
-const p = reactive.nearest;
-if (p.age > params.duration) return 'transparent';
-const prog = p.age / params.duration, fade = 1.0 - prog, u = reactive.unit;
-if (p.dist < u * 0.45) return 'hsla(' + (params.keyHue * 360.0 / 255.0) + ',100%,60%,' + fade + ')';
-const w = params.armWidth / 16.0 * u;
-const onRow = Math.abs(p.dy) < w, onCol = Math.abs(p.dx) < w;
-if (!onRow && !onCol) return 'transparent';
-const along = onRow ? Math.abs(p.dx) : Math.abs(p.dy);
-let pulse;
-if (params.motion > 0.5) pulse = Math.max(0.0, 1.0 - Math.abs(along - prog) / (params.pulseWidth / 510.0 + 0.01));
-else pulse = 0.5 + 0.5 * Math.cos(prog * params.crosses * 6.2832);
-const a = fade * pulse * Math.max(0.0, 1.0 - along * 1.2);
-if (a < 0.02) return 'transparent';
-return 'hsla(' + (params.armHue * 360.0 / 255.0) + ',100%,55%,' + a + ')';`,
+// The firmware's Crosshair: a row-and-column cross on each press. Crosses = how many of the latest presses
+// keep theirs; Motion: Flash (the whole cross fades), Inward or Outward (a streak runs along each arm), Collapse
+// (the cross shrinks toward the key). Each arm runs from the key to the board's edge.
+const u = reactive.unit;
+const recent = reactive.presses.filter(q => q.age < params.duration).sort((a, b) => a.age - b.age).slice(0, params.crosses);
+const w = Math.max(0.45, params.armWidth / 16.0) * u, streak = params.pulseWidth / 255.0;
+let arm = 0.0, key = 0.0;
+for (const p of recent) {
+  const prog = p.age / params.duration, fade = 1.0 - prog;
+  if (p.dist < u * 0.45) { key = Math.max(key, fade); continue; }
+  const onRow = Math.abs(p.dy) < w, onCol = Math.abs(p.dx) < w;
+  if (!onRow && !onCol) continue;
+  const ox = nx - p.dx;   // the pressed key, across the board
+  const reach = onRow ? (p.dx > 0.0 ? 1.0 - ox : ox) : 0.35;
+  const along = Math.min(1.0, (onRow ? Math.abs(p.dx) : Math.abs(p.dy)) / Math.max(0.05, reach));
+  let a;
+  if (params.motion === 1) a = Math.max(0.0, 1.0 - Math.abs(along - (1.0 - prog)) / streak);
+  else if (params.motion === 2) a = Math.max(0.0, 1.0 - Math.abs(along - prog) / streak);
+  else if (params.motion === 3) a = along <= 1.0 - prog ? 1.0 : 0.0;
+  else a = fade;
+  arm = Math.max(arm, a * (params.motion === 0 ? 1.0 : Math.max(0.3, fade)));
+}
+if (key > 0.02) return 'hsla(' + (params.keyHue * 360.0 / 255.0) + ',100%,60%,' + key + ')';
+if (arm < 0.02) return 'transparent';
+return 'hsla(' + (params.armHue * 360.0 / 255.0) + ',100%,55%,' + arm + ')';`,
 
     rmkComet: `// LABEL: ☄️ RMK Comet
 // MODE: combined
 // MAX_AGE: 4
 /*CONFIG
-{"lag": {"type": "slider", "min": 1, "max": 100, "value": 32, "step": 1},
+{"lag": {"type": "slider", "min": 4, "max": 120, "value": 32, "step": 1},
  "distancePace": {"type": "slider", "min": 0, "max": 255, "value": 200, "step": 1},
  "momentum": {"type": "slider", "min": 0, "max": 255, "value": 168, "step": 1},
- "trail": {"type": "slider", "min": 1, "max": 100, "value": 20, "step": 1},
- "headSize": {"type": "slider", "min": 1, "max": 40, "value": 14, "step": 1},
- "linger": {"type": "slider", "min": 1, "max": 200, "value": 80, "step": 1}}
+ "trail": {"type": "slider", "min": 0, "max": 80, "value": 20, "step": 1},
+ "headSize": {"type": "slider", "min": 4, "max": 40, "value": 14, "step": 1},
+ "linger": {"type": "slider", "min": 4, "max": 255, "value": 80, "step": 1}}
 CONFIG*/
 // One comet flies from the previous press to each new press. This key sits at (0,0); a press sits at (-dx,-dy).
 const L = params.lag * 0.01, TR = params.trail * 0.01, LG = params.linger * 0.01, hs = params.headSize / 200.0;
@@ -598,12 +610,15 @@ return 'hsla(195,100%,60%,' + best + ')';`,
     rmkKeyfall: `// LABEL: 🍂 RMK Keyfall
 // MAX_AGE: 3
 /*CONFIG
-{"gravity": {"type": "slider", "min": 0.2, "max": 6, "value": 1, "step": 0.1}}
+{"gravity": {"type": "select", "options": {"Down": 0, "Up": 1, "Left": 2, "Right": 3}, "value": 0}}
 CONFIG*/
+// The firmware's Keyfall: a streak falls from each pressed key toward the board edge Gravity picks.
 if (!reactive.nearest) return 'transparent';
-const p = reactive.nearest, u = reactive.unit;
-if (Math.abs(p.dx) > 0.55 * u || p.dy < -0.1 * u) return 'transparent';
-const behind = 0.5 * params.gravity * p.age * p.age * 6.0 * u - p.dy;   // the spark falls down the pressed key's column
+const p = reactive.nearest, u = reactive.unit, g = params.gravity;
+const along = g === 0 ? p.dy : g === 1 ? -p.dy : g === 2 ? -p.dx : p.dx;   // toward the chosen edge
+const across = g < 2 ? p.dx : p.dy;
+if (Math.abs(across) > 0.55 * u || along < -0.1 * u) return 'transparent';
+const behind = 3.0 * p.age * p.age * u - along;
 if (behind < 0.0 || behind > 3.0 * u) return 'transparent';
 const a = (1.0 - behind / (3.0 * u)) * Math.max(0.0, 1.0 - p.age / 3.0);
 if (a < 0.02) return 'transparent';
