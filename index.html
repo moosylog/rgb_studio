@@ -203,7 +203,13 @@
 
         /* Visual Editor Styles */
         .visual-scroll { flex: 1; overflow-y: auto; padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 12px; }
-        .gui-section-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; flex-shrink: 0; }
+        .gui-section-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; flex-shrink: 0; transition: border-color 0.18s; }
+        .gui-section-card.layer-off .gui-container { opacity: 0.42; filter: grayscale(0.45); transition: opacity 0.18s, filter 0.18s; }
+        .gui-section-card.layer-off .gui-section-header > span:first-child { opacity: 0.65; }
+        .btn-mini-turnon { padding: 2px 8px; font-size: 10px; font-weight: 700; border-radius: 5px; background: var(--accent-glow); border: 1px solid var(--accent); color: var(--accent); cursor: pointer; text-transform: none; letter-spacing: 0; }
+        .btn-mini-turnon:hover { filter: brightness(1.1); background: var(--accent-glow); }
+        #reactiveTurnOnBtn { background: var(--reactive-glow); border-color: var(--reactive-accent); color: var(--reactive-accent); }
+        .btn-mini-turnon[hidden] { display: none; }
         .gui-section-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
         .gui-section-header.ambient { color: var(--accent); }
         .gui-section-header.reactive { color: var(--reactive-accent); }
@@ -312,6 +318,8 @@
         .exp-fmt-seg button.active { background: var(--accent); color: var(--accent-ink); }
         .exp-fmt-seg button.active-rx { background: var(--reactive-accent); color: #111; }
         .exp-fmt-seg button.active-both { background: linear-gradient(90deg, var(--accent) 0 50%, var(--reactive-accent) 50% 100%); color: #0a0c10; }
+        .exp-fmt-seg button.layer-disabled, .exp-fmt-seg button:disabled { opacity: 0.36; cursor: not-allowed; filter: grayscale(0.5); }
+        .exp-fmt-seg button.layer-disabled:hover, .exp-fmt-seg button:disabled:hover { background: transparent; color: var(--muted); }
         .layer-pill { display: inline-flex; align-items: center; gap: 5px; font: 700 10px 'Inter', sans-serif; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); white-space: nowrap; letter-spacing: 0.01em; }
         .layer-pill .ldot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
         .layer-pill.amb { color: var(--accent); border-color: rgba(0, 230, 118, 0.4); background: var(--accent-glow); }
@@ -334,12 +342,49 @@
         .exp-seg-tabs button:hover { color: var(--text); background: var(--surface-hover); }
         .exp-seg-tabs button.active { background: var(--accent); color: var(--accent-ink); }
         .exp-seg-tabs button.rmk-unsupported { opacity: 0.48; }
+        .exp-seg-tabs button.layer-disabled, .exp-seg-tabs button:disabled { opacity: 0.36; cursor: not-allowed; filter: grayscale(0.5); }
+        .exp-seg-tabs button.layer-disabled:hover, .exp-seg-tabs button:disabled:hover { background: transparent; color: var(--muted); }
         .exp-seg-tabs button .fmt-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--reactive-accent); flex: none; }
         .exp-seg-tabs button.active .fmt-dot { background: currentColor; }
         .exp-inline-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 8px; background: var(--warn-bg); border: 1px solid rgba(255, 179, 0, 0.32); font: 500 11px/1.35 'Inter', sans-serif; color: var(--text); flex-wrap: wrap; }
         .exp-inline-note[hidden] { display: none; }
         .exp-inline-note.info { background: var(--accent-glow); border-color: rgba(0, 230, 118, 0.28); }
+        .exp-inline-note.danger { background: var(--bad-bg); border-color: rgba(255, 107, 107, 0.42); color: var(--bad); }
         [data-theme="light"] .exp-inline-note.info { border-color: rgba(26, 115, 232, 0.28); }
+        /* Custom-effect library bar (Code tab) */
+        .custom-lib-bar { display: flex; align-items: center; gap: 6px; padding: 7px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); flex-wrap: wrap; font-size: 11px; }
+        .custom-lib-bar input[type="text"] { flex: 1 1 110px; min-width: 90px; max-width: 190px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 500 11.5px 'Inter', sans-serif; }
+        .custom-lib-bar input[type="text"]:focus { border-color: var(--accent); outline: none; }
+        .custom-lib-status { font-size: 10.5px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+        .custom-lib-status.err { color: var(--bad); }
+        .custom-lib-status[hidden] { display: none; }
+        .custom-lib-spacer { flex: 1 1 auto; }
+        .btn-danger-xs { padding: 4px 8px; font-size: 11px; border-radius: 6px; font-weight: 600; background: var(--bad-bg); border: 1px solid rgba(255, 107, 107, 0.4); color: var(--bad); }
+        .btn-danger-xs:hover { filter: brightness(1.08); background: var(--bad-bg); border-color: var(--bad); }
+        /* Scene TOML timeline scrubber + inline budget meters */
+        .scene-timeline { display: flex; flex-direction: column; gap: 5px; padding: 7px 9px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+        .scene-timeline-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 600 10.5px 'JetBrains Mono', monospace; color: var(--muted); }
+        .scene-timeline-head b { color: var(--text); }
+        .scene-timeline-track { position: relative; height: 28px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
+        .scene-timeline-track canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+        .scene-timeline-track input[type="range"] { position: relative; z-index: 2; width: 100%; height: 100%; margin: 0; padding: 0; background: transparent; cursor: ew-resize; -webkit-appearance: none; appearance: none; }
+        .scene-timeline-track input[type="range"]::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+        .scene-timeline-track input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 3px; height: 28px; background: var(--accent); border: none; border-radius: 1px; box-shadow: 0 0 6px var(--accent); }
+        .scene-timeline-track input[type="range"]::-moz-range-track { height: 100%; background: transparent; }
+        .scene-timeline-track input[type="range"]::-moz-range-thumb { width: 3px; height: 28px; background: var(--accent); border: none; border-radius: 1px; box-shadow: 0 0 6px var(--accent); }
+        .scene-budget-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+        .scene-budget-chip { display: flex; flex-direction: column; gap: 2px; padding: 5px 8px; border-radius: 7px; background: var(--surface); border: 1px solid var(--border); font: 600 10px 'JetBrains Mono', monospace; color: var(--muted); }
+        .scene-budget-chip b { font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .scene-budget-chip.warn { border-color: rgba(255, 179, 0, 0.45); background: var(--warn-bg); }
+        .scene-budget-chip.warn b { color: var(--warn); }
+        .scene-budget-chip.over { border-color: rgba(255, 107, 107, 0.5); background: var(--bad-bg); }
+        .scene-budget-chip.over b { color: var(--bad); }
+        .scene-repeat-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 10.5px; color: var(--muted); }
+        .scene-repeat-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: 600 10px 'Inter', sans-serif; cursor: pointer; user-select: none; }
+        .scene-repeat-chip input { width: 11px; height: 11px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+        .scene-repeat-chip.checked { border-color: var(--accent); color: var(--text); background: var(--accent-glow); }
+        .scene-policy-hint { font-size: 10.5px; line-height: 1.35; color: var(--muted); }
+        .scene-policy-hint code { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; }
         .exp-inline-actions { display: inline-flex; gap: 5px; flex-shrink: 0; }
 
         .exp-controls-pane { flex-shrink: 0; max-height: 44%; overflow-y: auto; border-bottom: 1px solid var(--border); background: var(--surface-2); }
@@ -848,22 +893,24 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
 
             <div class="tab-content active" id="content-visual">
                 <div class="visual-scroll">
-                    <section class="gui-section-card">
+                    <section class="gui-section-card" id="guiCardAmbient">
                         <div class="gui-section-header ambient">
                             <span>Ambient Controls</span>
                             <span class="gui-hdr-right">
                                 <span class="sec-count" id="ambientCtrlCount"></span>
+                                <button type="button" class="btn-mini-turnon" id="ambientTurnOnBtn" onclick="enableChannel('ambient')" title="Turn Ambient layer back on" hidden>Turn on</button>
                                 <button type="button" class="btn-mini-reset" onclick="loadPreset('ambient')" title="Reset Ambient sliders to preset defaults">Reset</button>
                             </span>
                         </div>
                         <div class="gui-container" id="guiPanelAmbient"></div>
                     </section>
 
-                    <section class="gui-section-card">
+                    <section class="gui-section-card" id="guiCardReactive">
                         <div class="gui-section-header reactive">
                             <span>Reactive Controls</span>
                             <span class="gui-hdr-right">
                                 <span class="sec-count" id="reactiveCtrlCount"></span>
+                                <button type="button" class="btn-mini-turnon" id="reactiveTurnOnBtn" onclick="enableChannel('reactive')" title="Turn Reactive layer back on" hidden>Turn on</button>
                                 <button type="button" class="btn-mini-reset" onclick="loadPreset('reactive')" title="Reset Reactive sliders to preset defaults">Reset</button>
                             </span>
                         </div>
@@ -908,6 +955,17 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                         <button type="button" class="btn-soft btn-xs" onclick="loadPreset(currentCodeMode)" title="Revert back to selected preset">Reset</button>
                         <button class="btn-accent btn-xs" onclick="compileChannel(currentCodeMode, false)">Run</button>
                     </div>
+                </div>
+                <div class="custom-lib-bar" id="customLibBar">
+                    <input type="text" id="customEffectNameInput" placeholder="Effect name (e.g. Sweep)" maxlength="40" aria-label="Custom effect name">
+                    <button type="button" class="btn-soft btn-xs" id="customSaveBtn" onclick="saveCurrentCustomEffect()" title="Save current code to your custom effects library">Save</button>
+                    <button type="button" class="btn-soft btn-xs" id="customRenameBtn" onclick="renameSelectedCustomEffect()" title="Rename selected saved effect" hidden>Rename</button>
+                    <button type="button" class="btn-danger-xs" id="customDeleteBtn" onclick="deleteSelectedCustomEffect()" title="Delete selected saved effect" hidden>Delete</button>
+                    <span class="custom-lib-spacer"></span>
+                    <button type="button" class="btn-soft btn-xs" onclick="triggerImportCustomEffects()" title="Import custom effects JSON">Import</button>
+                    <button type="button" class="btn-soft btn-xs" onclick="exportCustomEffectsJson()" title="Export saved custom effects as JSON">Export</button>
+                    <input type="file" id="customImportFile" accept=".json,application/json" hidden onchange="handleImportCustomEffects(event)">
+                    <span class="custom-lib-status" id="customLibStatus" role="status" hidden></span>
                 </div>
                 <div class="code-wrapper" id="codeWrapper-ambient">
                     <textarea id="shaderCode-ambient" spellcheck="false" oninput="syncEditor('ambient')" onscroll="syncScroll('ambient')"></textarea>
@@ -996,6 +1054,7 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                                 <span>Includes live palette · Ambient only</span>
                                 <span class="exp-rx-skip" data-rxskip hidden>Reactive layer excluded</span>
                             </div>
+                            <div class="exp-inline-note danger" id="moergoErrorNote" role="alert" hidden></div>
                         </div>
                     </div>
 
@@ -1046,22 +1105,48 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                             <div class="exp-opt-stack">
                                 <div class="exp-opt-row">
                                     <div class="exp-opt-group">
-                                        <label>Layer <input type="number" id="rmk-layer" value="0" min="0" max="31" style="width:46px" oninput="rmkGenerate()"></label>
-                                        <label>Time (s) <input type="number" id="rmk-t" value="0" min="0" step="0.1" style="width:52px" oninput="rmkGenerate()"></label>
+                                        <label>Layer <select id="rmk-layer" aria-label="Target layer" onchange="onSceneLayerChange()"></select></label>
+                                        <label>Time (s) <input type="number" id="rmk-t" value="0" min="0" step="0.1" style="width:52px" oninput="onSceneTimeInput()"></label>
                                         <label>Format <select id="rmk-fmt" aria-label="Scene format" onchange="rmkGenerate()"><option value="tables">[[tables]]</option><option value="inline">inline</option></select></label>
                                     </div>
                                     <div class="exp-opt-group">
-                                        <label>Max colours <input type="number" id="rmk-colours" value="64" min="1" max="64" style="width:48px" oninput="rmkGenerate()"></label>
+                                        <label>Max colours <input type="number" id="rmk-colours" value="64" min="1" max="64" style="width:46px" oninput="rmkGenerate()"></label>
+                                        <label title="Distinct colours/styles already used on other layers">+ other <input type="number" id="rmk-colours-other" value="0" min="0" max="64" style="width:42px" oninput="rmkGenerate()"></label>
                                     </div>
                                 </div>
+                                <div class="scene-repeat-row" id="rmkRepeatLayers" aria-label="Repeat scene on layers"></div>
+                                <div class="scene-timeline" id="sceneTimeline">
+                                    <div class="scene-timeline-head">
+                                        <span>Timeline · <b id="sceneTlTime">0.00s</b></span>
+                                        <span id="sceneTlLit">— LEDs lit</span>
+                                    </div>
+                                    <div class="scene-timeline-track">
+                                        <canvas id="sceneTimelineCanvas"></canvas>
+                                        <input type="range" id="rmk-t-range" min="0" max="4" step="0.05" value="0" aria-label="Scrub snapshot time" oninput="onSceneTimeScrub(this.value)">
+                                    </div>
+                                </div>
+                                <div class="scene-budget-row" id="sceneBudgetRow">
+                                    <div class="scene-budget-chip" id="sceneBudgetCells"><span>Cells</span><b>— / 160</b></div>
+                                    <div class="scene-budget-chip" id="sceneBudgetColours"><span>Colours</span><b>— / 64</b></div>
+                                    <div class="scene-budget-chip" id="sceneBudgetRight"><span>Right half</span><b>— / 105</b></div>
+                                </div>
                                 <div class="exp-opt-row">
-                                    <label class="toggle-label" style="font-size:11px; color:var(--muted);"><input type="checkbox" id="rmk-skip" checked onchange="rmkGenerate()"> Skip unlit keys</label>
+                                    <div class="exp-opt-group">
+                                        <label class="toggle-label" style="font-size:11px; color:var(--muted);"><input type="checkbox" id="rmk-skip" checked onchange="rmkGenerate()"> Skip dark</label>
+                                        <label class="toggle-label" style="font-size:11px; color:var(--muted);" title="Apply board sRGB decode, brightness ceiling (Glove80 80%, Go60 40%), and dark floor"><input type="checkbox" id="rmk-hw-output" onchange="rmkGenerate()"> Keyboard output</label>
+                                    </div>
                                     <span class="exp-rx-skip" data-rxskip hidden>Ambient only (Reactive excluded)</span>
                                 </div>
+                                <div class="scene-policy-hint" id="scenePolicyNote">
+                                    Scenes are per-layer. Under default <code>effective-only</code>, holding another layer hides layer 0. To compose layers: <code>moergo-control lighting scene-policy active-stack</code>
+                                </div>
+                                <div class="exp-inline-note" id="sceneMagicNote" role="status" hidden></div>
+                                <div class="exp-inline-note info" id="sceneFloorNote" role="status" hidden></div>
+                                <div class="exp-inline-note" id="sceneSparseNote" role="status" hidden></div>
                                 <details class="exp-drawer">
                                     <summary>How to apply</summary>
                                     <div class="exp-drawer-inner">
-                                        Add this frozen snapshot to <code>config/glove80.toml</code> or <code>config/go60.toml</code>, then run <code>just diff &amp;&amp; just apply</code>.
+                                        Add this frozen snapshot to <code>config/glove80.toml</code> or <code>config/go60.toml</code>, then run <code>just diff &amp;&amp; just apply</code>. Verify floor visibility on hardware (Glove80 ≥ sRGB 7, Go60 ≥ sRGB 18).
                                     </div>
                                 </details>
                             </div>
@@ -1079,12 +1164,13 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                                     </div>
                                     <div class="exp-opt-group">
                                         <label>Effect <select id="rmk-fx" aria-label="PaletteFX effect" onchange="rmkGenerate()"></select></label>
+                                        <label>Overlay <select id="rmk-overlay" aria-label="PaletteFX overlay effect" onchange="rmkGenerate()"></select></label>
                                         <label>Speed <input type="number" id="rmk-speed" value="32" min="0" max="255" style="width:52px" oninput="rmkGenerate()"></label>
                                     </div>
                                 </div>
                                 <div class="exp-fx-ramp" id="expFxRamp"></div>
-                                <div class="exp-inline-note info" id="fxDirtyNote" hidden>
-                                    <span>Custom code edits aren't translated — PaletteFX matches the selected preset name.</span>
+                                <div class="exp-inline-note" id="fxDirtyNote" role="status" hidden>
+                                    <span>Custom code isn't translated to PaletteFX.</span>
                                 </div>
                                 <div class="exp-opt-row">
                                     <div class="palette-grid" id="paletteGrid" role="group" aria-label="PaletteFX palettes"></div>
@@ -1449,15 +1535,222 @@ function formatPresetLabel(key, code) {
     return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-function populatePresetSelect(selectId, presetsObj) {
+const CUSTOM_EFFECTS_KEY = 'rgbstudio.customEffects.v1';
+const CUSTOM_PREFIX = 'custom:';
+function readCustomLibrary() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(CUSTOM_EFFECTS_KEY) || '{}');
+        return {
+            ambient: Array.isArray(raw.ambient) ? raw.ambient.filter(x => x && x.id && typeof x.code === 'string') : [],
+            reactive: Array.isArray(raw.reactive) ? raw.reactive.filter(x => x && x.id && typeof x.code === 'string') : []
+        };
+    } catch (e) {
+        return { ambient: [], reactive: [] };
+    }
+}
+function writeCustomLibrary(lib) {
+    try { localStorage.setItem(CUSTOM_EFFECTS_KEY, JSON.stringify(lib)); } catch (e) {}
+}
+function getCustomEntry(channelName, val) {
+    if (!val || !String(val).startsWith(CUSTOM_PREFIX)) return null;
+    const id = String(val).slice(CUSTOM_PREFIX.length);
+    const list = readCustomLibrary()[channelName] || [];
+    return list.find(e => e.id === id) || null;
+}
+function getPresetSource(channelName, val) {
+    const entry = getCustomEntry(channelName, val);
+    if (entry) return entry.code;
+    const ch = channels[channelName];
+    return (ch && ch.presets && val) ? (ch.presets[val] || '') : '';
+}
+function showCustomLibStatus(msg, isErr = false) {
+    const el = document.getElementById('customLibStatus');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.toggle('err', !!isErr);
+    el.hidden = false;
+    clearTimeout(showCustomLibStatus._t);
+    showCustomLibStatus._t = setTimeout(() => { el.hidden = true; }, 2800);
+}
+let customDeleteArmedId = null;
+function syncCustomLibUI() {
+    const chName = typeof currentCodeMode === 'string' ? currentCodeMode : 'ambient';
+    const sel = document.getElementById(chName + 'PresetSelect');
+    const entry = sel ? getCustomEntry(chName, sel.value) : null;
+    const nameInput = document.getElementById('customEffectNameInput');
+    const renameBtn = document.getElementById('customRenameBtn');
+    const deleteBtn = document.getElementById('customDeleteBtn');
+    const saveBtn = document.getElementById('customSaveBtn');
+    if (saveBtn) saveBtn.textContent = entry ? 'Update' : 'Save';
+    if (renameBtn) renameBtn.hidden = !entry;
+    if (deleteBtn) {
+        deleteBtn.hidden = !entry;
+        const armed = entry && customDeleteArmedId === entry.id;
+        deleteBtn.textContent = armed ? 'Confirm delete?' : 'Delete';
+    }
+    if (nameInput && document.activeElement !== nameInput) {
+        const lbl = entry ? entry.name : (typeof extractCodeLabel === 'function' ? extractCodeLabel(chName) : '') || '';
+        nameInput.value = lbl;
+    }
+}
+function upsertLabelComment(code, name) {
+    const clean = String(name || '').replace(/[\r\n]/g, ' ').trim();
+    if (!clean) return code;
+    if (/^\s*\/\/\s*LABEL:.*$/m.test(code)) return code.replace(/^\s*\/\/\s*LABEL:.*$/m, `// LABEL: ${clean}`);
+    return `// LABEL: ${clean}\n${code}`;
+}
+function saveCurrentCustomEffect() {
+    const chName = typeof currentCodeMode === 'string' ? currentCodeMode : 'ambient';
+    const ch = channels[chName];
+    if (!ch || !ch.editorEl) return;
+    const sel = document.getElementById(ch.presetSelectId);
+    const nameInput = document.getElementById('customEffectNameInput');
+    const existing = sel ? getCustomEntry(chName, sel.value) : null;
+    const rawName = (nameInput && nameInput.value.trim()) || (typeof extractCodeLabel === 'function' ? extractCodeLabel(chName) : '') || '';
+    const finalName = (rawName || `Custom ${chName === 'ambient' ? 'Ambient' : 'Reactive'}`).slice(0, 40);
+    const code = upsertLabelComment(ch.editorEl.value, finalName);
+    const lib = readCustomLibrary();
+    const list = lib[chName] || [];
+    let targetId;
+    if (existing && (!rawName || rawName === existing.name)) {
+        const idx = list.findIndex(e => e.id === existing.id);
+        if (idx >= 0) list[idx] = { ...list[idx], name: finalName, code, updatedAt: Date.now() };
+        targetId = existing.id;
+        showCustomLibStatus(`Updated "${finalName}"`);
+    } else {
+        targetId = 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+        list.push({ id: targetId, name: finalName, code, updatedAt: Date.now() });
+        showCustomLibStatus(`Saved "${finalName}"`);
+    }
+    lib[chName] = list;
+    writeCustomLibrary(lib);
+    customDeleteArmedId = null;
+    ch.editorEl.value = code;
+    populatePresetSelect(ch.presetSelectId, ch.presets, chName);
+    if (sel) sel.value = CUSTOM_PREFIX + targetId;
+    ch.dirty = false;
+    syncEditor(chName);
+    syncCustomLibUI();
+    if (typeof updateQuickFxBadge === 'function') updateQuickFxBadge();
+    if (typeof refreshExport === 'function') refreshExport();
+}
+function renameSelectedCustomEffect() {
+    const chName = typeof currentCodeMode === 'string' ? currentCodeMode : 'ambient';
+    const sel = document.getElementById(chName + 'PresetSelect');
+    const entry = sel ? getCustomEntry(chName, sel.value) : null;
+    if (!entry) return;
+    const nameInput = document.getElementById('customEffectNameInput');
+    const newName = (nameInput ? nameInput.value.trim() : '').slice(0, 40);
+    if (!newName) { showCustomLibStatus('Enter a name first', true); if (nameInput) nameInput.focus(); return; }
+    const lib = readCustomLibrary();
+    const idx = (lib[chName] || []).findIndex(e => e.id === entry.id);
+    if (idx < 0) return;
+    const code = upsertLabelComment(lib[chName][idx].code, newName);
+    lib[chName][idx] = { ...lib[chName][idx], name: newName, code, updatedAt: Date.now() };
+    writeCustomLibrary(lib);
+    channels[chName].editorEl.value = code;
+    populatePresetSelect(chName + 'PresetSelect', channels[chName].presets, chName);
+    sel.value = CUSTOM_PREFIX + entry.id;
+    syncEditor(chName);
+    syncCustomLibUI();
+    if (typeof refreshExport === 'function') refreshExport();
+    showCustomLibStatus(`Renamed to "${newName}"`);
+}
+function deleteSelectedCustomEffect() {
+    const chName = typeof currentCodeMode === 'string' ? currentCodeMode : 'ambient';
+    const sel = document.getElementById(chName + 'PresetSelect');
+    const entry = sel ? getCustomEntry(chName, sel.value) : null;
+    if (!entry) return;
+    if (customDeleteArmedId !== entry.id) {
+        customDeleteArmedId = entry.id;
+        syncCustomLibUI();
+        setTimeout(() => { if (customDeleteArmedId === entry.id) { customDeleteArmedId = null; syncCustomLibUI(); } }, 3500);
+        return;
+    }
+    const lib = readCustomLibrary();
+    lib[chName] = (lib[chName] || []).filter(e => e.id !== entry.id);
+    writeCustomLibrary(lib);
+    customDeleteArmedId = null;
+    populatePresetSelect(chName + 'PresetSelect', channels[chName].presets, chName);
+    loadPreset(chName);
+    syncCustomLibUI();
+    showCustomLibStatus(`Deleted "${entry.name}"`);
+}
+function exportCustomEffectsJson() {
+    const lib = readCustomLibrary();
+    const total = (lib.ambient ? lib.ambient.length : 0) + (lib.reactive ? lib.reactive.length : 0);
+    if (!total) { showCustomLibStatus('No saved effects yet', true); return; }
+    const blob = new Blob([JSON.stringify({ version: 1, ...lib }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'rgb-studio-custom-effects.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 100);
+    showCustomLibStatus(`Exported ${total} effect${total === 1 ? '' : 's'}`);
+}
+function triggerImportCustomEffects() {
+    const f = document.getElementById('customImportFile');
+    if (f) { f.value = ''; f.click(); }
+}
+function handleImportCustomEffects(event) {
+    const file = event && event.target && event.target.files && event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            const lib = readCustomLibrary();
+            let count = 0;
+            ['ambient', 'reactive'].forEach(ch => {
+                if (!Array.isArray(parsed[ch])) return;
+                parsed[ch].forEach(item => {
+                    if (!item || typeof item.code !== 'string') return;
+                    const name = String(item.name || 'Imported effect').slice(0, 40);
+                    const id = 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6) + count;
+                    lib[ch].push({ id, name, code: item.code, updatedAt: Date.now() });
+                    count++;
+                });
+            });
+            if (!count) { showCustomLibStatus('No valid effects found', true); return; }
+            writeCustomLibrary(lib);
+            populatePresetSelect('ambientPresetSelect', AMBIENT_PRESETS, 'ambient');
+            populatePresetSelect('reactivePresetSelect', REACTIVE_PRESETS, 'reactive');
+            syncCustomLibUI();
+            showCustomLibStatus(`Imported ${count} effect${count === 1 ? '' : 's'}`);
+        } catch (e) {
+            showCustomLibStatus('Invalid JSON file', true);
+        }
+    };
+    reader.readAsText(file);
+}
+function populatePresetSelect(selectId, presetsObj, channelName) {
     const select = document.getElementById(selectId);
+    if (!select) return;
+    const prevVal = select.value;
+    const ch = channelName || (selectId.startsWith('reactive') ? 'reactive' : 'ambient');
     select.innerHTML = '';
+    const saved = readCustomLibrary()[ch] || [];
+    if (saved.length) {
+        const og = document.createElement('optgroup');
+        og.label = 'Saved Custom';
+        saved.forEach(entry => {
+            const opt = document.createElement('option');
+            opt.value = CUSTOM_PREFIX + entry.id;
+            opt.textContent = entry.name;
+            og.appendChild(opt);
+        });
+        select.appendChild(og);
+    }
+    const builtInGroup = saved.length ? document.createElement('optgroup') : select;
+    if (saved.length) { builtInGroup.label = 'Built-in Presets'; select.appendChild(builtInGroup); }
     for (const key in presetsObj) {
         const opt = document.createElement('option');
         opt.value = key;
         opt.textContent = formatPresetLabel(key, presetsObj[key]);
-        select.appendChild(opt);
+        builtInGroup.appendChild(opt);
     }
+    if (prevVal && [...select.options].some(o => o.value === prevVal)) select.value = prevVal;
 }
 
 // --- Setup ---
@@ -1471,16 +1764,28 @@ function init() {
     // Size the canvas in CSS px but back it with device pixels, so it stays crisp on HiDPI screens.
     const wrapper = document.getElementById('canvasWrapper');
     const resizeCanvas = () => {
-        view.w = wrapper.clientWidth || 800;
-        view.h = wrapper.clientHeight || 400;
-        view.dpr = Math.min(window.devicePixelRatio || 1, 3);
-        canvas.width = Math.round(view.w * view.dpr);
-        canvas.height = Math.round(view.h * view.dpr);
-        canvas.style.width = view.w + 'px';
-        canvas.style.height = view.h + 'px';
+        const w = wrapper.clientWidth || 800;
+        const h = wrapper.clientHeight || 400;
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        if (view.w === w && view.h === h && view.dpr === dpr) return;
+        view.w = w;
+        view.h = h;
+        view.dpr = dpr;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = w + 'px';
+        canvas.style.height = h + 'px';
     };
-    if (window.ResizeObserver) new ResizeObserver(resizeCanvas).observe(wrapper);
-    window.addEventListener('resize', resizeCanvas);
+    let resizeRaf = 0;
+    const scheduleResize = () => {
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+            resizeRaf = 0;
+            resizeCanvas();
+        });
+    };
+    if (window.ResizeObserver) new ResizeObserver(scheduleResize).observe(wrapper);
+    window.addEventListener('resize', scheduleResize);
     resizeCanvas();
 
     // Respect the OS "reduce motion" setting: start with the always-moving Ambient layer off.
@@ -1502,6 +1807,7 @@ function init() {
     syncFrameFmtUI();
     updateRmkGroupHint();
     updateZmkPaletteNotice();
+    if (typeof applyLayerFallback === 'function') applyLayerFallback();
     updateLayerClarityUI();
     updateBoardGatingUI();
     updateExportCanvasChip();
@@ -1604,6 +1910,16 @@ function shuffleTheme() {
 function toggleGuide() { document.getElementById('guideDrawer').classList.toggle('open'); }
 function toggleChannel(name) {
     channels[name].enabled = document.getElementById(name + 'Toggle').checked;
+    if (typeof applyLayerFallback === 'function') applyLayerFallback();
+    if (typeof updateLayerClarityUI === 'function') updateLayerClarityUI();
+    if (typeof kbFitInvalidate === 'function') kbFitInvalidate();
+    if (typeof refreshExport === 'function') refreshExport();
+}
+function enableChannel(name) {
+    const cb = document.getElementById(name + 'Toggle');
+    if (cb) cb.checked = true;
+    channels[name].enabled = true;
+    if (typeof applyLayerFallback === 'function') applyLayerFallback();
     if (typeof updateLayerClarityUI === 'function') updateLayerClarityUI();
     if (typeof kbFitInvalidate === 'function') kbFitInvalidate();
     if (typeof refreshExport === 'function') refreshExport();
@@ -1667,7 +1983,13 @@ function updateExportCanvasChip() {
         btn.textContent = 'Preview export';
         btn.classList.remove('active');
     } else {
-        if (fmt === 'fx') lbl.textContent = 'Simulated PaletteFX';
+        if (fmt === 'fx') {
+            const fxSrcEl = document.getElementById('rmk-fxsrc');
+            const fxCh = (fxSrcEl && fxSrcEl.value === 'reactive') ? 'reactive' : 'ambient';
+            const fxSel = document.getElementById('rmk-fx');
+            const noMatch = fxSel && fxSel.value === 'auto' && typeof isChannelCustomCode === 'function' && isChannelCustomCode(fxCh);
+            lbl.textContent = noMatch ? 'No PaletteFX match (custom code)' : 'Simulated PaletteFX';
+        }
         else if (fmt === 'scene') lbl.textContent = `Still scene · t=${document.getElementById('rmk-t').value || 0}s`;
         else if (fmt === 'moergo') lbl.textContent = 'Baked Frames preview';
         else lbl.textContent = 'C Math (raw colours)';
@@ -1744,6 +2066,10 @@ function syncExportDestButtons() {
     });
 }
 function pickExportFormat(fmt) {
+    const ambOn = !!(channels.ambient && channels.ambient.enabled);
+    const rxOn = !!(channels.reactive && channels.reactive.enabled);
+    if ((fmt === 'zmk' || fmt === 'moergo' || fmt === 'scene') && !ambOn) return;
+    if (fmt === 'fx' && !ambOn && !rxOn) return;
     if (fmt === 'zmk' || fmt === 'moergo') {
         switchExport(fmt);
     } else {
@@ -1809,6 +2135,7 @@ function switchCodeMode(mode) {
     document.getElementById('codeWrapper-reactive').style.display = mode === 'reactive' ? 'block' : 'none';
     refreshErrorUI();
     syncEditor(mode);
+    if (typeof syncCustomLibUI === 'function') syncCustomLibUI();
 }
 
 function switchLayout() {
@@ -2143,12 +2470,15 @@ function draw(time) {
         const fxSel = document.getElementById('rmk-fx');
         const pSel = document.getElementById('rmk-palette');
         const spEl = document.getElementById('rmk-speed');
+        const isCustom = typeof isChannelCustomCode === 'function' && isChannelCustomCode(chName);
         const presetKey = document.getElementById(chName + 'PresetSelect').value;
-        const hit = (typeof RMK_FX_MAP !== 'undefined' && RMK_FX_MAP[chName]) ? RMK_FX_MAP[chName][presetKey] : null;
-        const fxName = (fxSel && fxSel.value !== 'auto') ? fxSel.value : (hit ? hit[0] : 'Flow');
-        const palName = pSel && pSel.value ? pSel.value : 'Polarized';
-        const speed = clamp(parseInt(spEl ? spEl.value : 32, 10) || 0, 0, 255);
-        expFxSim = { fxName, palName, lut: typeof getPaletteLut === 'function' ? getPaletteLut(palName) : null, t: realT * (0.25 + (speed / 255) * 2.2) };
+        const hit = (!isCustom && typeof RMK_FX_MAP !== 'undefined' && RMK_FX_MAP[chName]) ? RMK_FX_MAP[chName][presetKey] : null;
+        const fxName = (fxSel && fxSel.value !== 'auto') ? fxSel.value : (hit ? hit[0] : null);
+        if (fxName) {
+            const palName = pSel && pSel.value ? pSel.value : 'Polarized';
+            const speed = clamp(parseInt(spEl ? spEl.value : 32, 10) || 0, 0, 255);
+            expFxSim = { fxName, palName, lut: typeof getPaletteLut === 'function' ? getPaletteLut(palName) : null, t: realT * (0.25 + (speed / 255) * 2.2) };
+        }
     }
 
     const renderKeys = (useKeyboard) => {
@@ -2276,12 +2606,16 @@ function getExportSceneColors(hw) {
     const tEl = document.getElementById('rmk-t');
     const cEl = document.getElementById('rmk-colours');
     const sEl = document.getElementById('rmk-skip');
+    const hwOutEl = document.getElementById('rmk-hw-output');
     const t = Math.max(0, parseFloat(tEl ? tEl.value : 0) || 0);
     const cap = clamp(parseInt(cEl ? cEl.value : 64, 10) || 64, 1, 64);
     const skip = sEl ? sEl.checked : true;
+    const hwOut = !!(hwOutEl && hwOutEl.checked);
+    const boardSpec = (typeof RMK_BOARD !== 'undefined' && RMK_BOARD[hw]) ? RMK_BOARD[hw] : null;
+    const ceiling = boardSpec ? boardSpec.ceiling : 255;
     const palKey = (typeof paletteState !== 'undefined' ? (paletteState.active || 'orig') + ':' + Math.round(paletteState.mix * 100) : 'orig')
         + (typeof customStops !== 'undefined' ? customStops.join('') : '');
-    const key = `${hw}|${t}|${cap}|${skip}|${palKey}|${JSON.stringify(channels.ambient.params)}|${channels.ambient.editorEl ? channels.ambient.editorEl.value.length : 0}|${document.getElementById('ambientPresetSelect').value}`;
+    const key = `${hw}|${t}|${cap}|${skip}|${hwOut}|${palKey}|${JSON.stringify(channels.ambient.params)}|${channels.ambient.editorEl ? channels.ambient.editorEl.value.length : 0}|${document.getElementById('ambientPresetSelect').value}`;
     if (expViewerState.sceneKey === key && expViewerState.sceneColors.length === activeLayout.length) {
         return expViewerState.sceneColors;
     }
@@ -2301,8 +2635,10 @@ function getExportSceneColors(hw) {
     }
     const quant = typeof rmkFewerColours === 'function' ? rmkFewerColours(rawRgb, cap).colours : rawRgb;
     const out = quant.map((rgb) => {
-        if (skip && rgb[0] === 0 && rgb[1] === 0 && rgb[2] === 0) return null;
-        return rgb;
+        const visible = boardSpec ? rmkVisible(rgb, ceiling) : rgb.some(v => v > 0);
+        if (skip && !visible) return null;
+        if (!visible && hwOut) return null;
+        return (hwOut && boardSpec) ? rmkBoardPreviewRgb(rgb, ceiling) : rgb;
     });
     expViewerState.sceneKey = key;
     expViewerState.sceneColors = out;
@@ -2431,24 +2767,27 @@ function renderExportPreview(time) {
         const fxSel = document.getElementById('rmk-fx');
         const pSel = document.getElementById('rmk-palette');
         const spEl = document.getElementById('rmk-speed');
+        const isCustom = typeof isChannelCustomCode === 'function' && isChannelCustomCode(chName);
         const presetKey = document.getElementById(chName + 'PresetSelect').value;
-        const hit = (typeof RMK_FX_MAP !== 'undefined' && RMK_FX_MAP[chName]) ? RMK_FX_MAP[chName][presetKey] : null;
-        const fxName = (fxSel && fxSel.value !== 'auto') ? fxSel.value : (hit ? hit[0] : 'Flow');
-        const matchWord = (fxSel && fxSel.value !== 'auto') ? 'manual pick' : (hit ? hit[1] : 'fallback');
+        const hit = (!isCustom && typeof RMK_FX_MAP !== 'undefined' && RMK_FX_MAP[chName]) ? RMK_FX_MAP[chName][presetKey] : null;
+        const fxName = (fxSel && fxSel.value !== 'auto') ? fxSel.value : (hit ? hit[0] : null);
+        const matchWord = (fxSel && fxSel.value !== 'auto') ? 'manual pick' : (hit ? hit[1] : 'no match');
         const palName = pSel && pSel.value ? pSel.value : 'Polarized';
         const speed = clamp(parseInt(spEl ? spEl.value : 32, 10) || 0, 0, 255);
         const lut = typeof getPaletteLut === 'function' ? getPaletteLut(palName) : null;
-        fxSimInfo = { fxName, palName, speed, lut, chName };
-        document.getElementById('expFxName').textContent = `${fxName} · ${palName}`;
+        fxSimInfo = fxName ? { fxName, palName, speed, lut, chName } : null;
+        document.getElementById('expFxName').textContent = fxName ? `${fxName} · ${palName}` : 'No PaletteFX match';
         document.getElementById('expFxSpeed').textContent = `Speed ${speed}`;
         document.getElementById('expFxRamp').style.background = (typeof RMK_PALETTE_RAMPS !== 'undefined' && RMK_PALETTE_RAMPS[palName]) ? RMK_PALETTE_RAMPS[palName] : 'linear-gradient(90deg, #444, #aaa)';
-        document.getElementById('expFxNote').textContent = `Simulated built-in FX (${matchWord}) — firmware runs its own shader.`;
-        if (modeEl) modeEl.textContent = `PaletteFX · ${fxName}`;
+        document.getElementById('expFxNote').textContent = fxName
+            ? `Simulated built-in FX (${matchWord}) — firmware runs its own shader.`
+            : 'Custom code cannot be translated to PaletteFX — pick a built-in effect manually.';
+        if (modeEl) modeEl.textContent = fxName ? `PaletteFX · ${fxName}` : 'PaletteFX · No match';
         if (layerEl) {
             layerEl.className = 'layer-pill ' + (chName === 'reactive' ? 'rx' : 'amb');
             layerEl.innerHTML = `<span class="ldot"></span>${chName === 'reactive' ? 'Reactive' : 'Ambient'}`;
         }
-        if (sumEl) sumEl.innerHTML = `<b>${boardLabel}</b> · ${fxName} · ${palName}`;
+        if (sumEl) sumEl.innerHTML = fxName ? `<b>${boardLabel}</b> · ${fxName} · ${palName}` : `<b>${boardLabel}</b> · Custom code`;
     } else {
         fxCard.hidden = true;
     }
@@ -2613,7 +2952,8 @@ function refreshErrorUI() {
 function loadPreset(channelName) {
     const ch = channels[channelName];
     const preset = document.getElementById(ch.presetSelectId).value;
-    let code = ch.presets[preset];
+    let code = typeof getPresetSource === 'function' ? getPresetSource(channelName, preset) : ch.presets[preset];
+    if (!code) return;
 
     const configMatch = code.match(/\/\*CONFIG([\s\S]*?)CONFIG\*\//);
     if (configMatch) {
@@ -2626,8 +2966,10 @@ function loadPreset(channelName) {
 
     ch.dirty = false;
     ch.editorEl.value = code;
+    customDeleteArmedId = null;
     syncEditor(channelName);
     compileChannel(channelName, true);
+    if (typeof syncCustomLibUI === 'function') syncCustomLibUI();
     refreshExport();
 }
 
@@ -2698,6 +3040,10 @@ function compileChannel(channelName, isPresetLoad = false) {
     }
     if (channelName === 'ambient') { updateZmkCode(); bakeAnimation(true); }
     syncEditor(channelName);
+    if (!isPresetLoad) {
+        if (typeof updateQuickFxBadge === 'function') updateQuickFxBadge();
+        if (typeof refreshExport === 'function') refreshExport();
+    }
 }
 
 function buildGUI(config, container, channelName) {
@@ -2993,11 +3339,16 @@ function bakeAnimation(silent = false, btnEl = null) {
     const numKeys = activeLayout.length;
     const hw = document.getElementById('hwSelect').value;
 
+    const errNote = document.getElementById('moergoErrorNote');
     let shaderFn;
     try {
         shaderFn = new Function('nx', 'ny', 't', 'params', 'const fmod = (a, b) => a % b;\n' + channels.ambient.editorEl.value.replace(/\/\*CONFIG([\s\S]*?)CONFIG\*\//g, ''));
+        if (errNote) errNote.hidden = true;
     } catch(e) {
-        if (!silent) alert("Shader contains Javascript errors. Fix them in the Code Editor before baking.");
+        if (!silent && errNote) {
+            errNote.textContent = 'Ambient code has a JavaScript syntax error — fix it in the Code tab before baking.';
+            errNote.hidden = false;
+        }
         return;
     }
 
@@ -3420,6 +3771,94 @@ const RMK_LIGHT_LIMIT = 64;   // different lights (colour and timing) those cell
 const RMK_RIGHT_LIMIT = 105;  // right-half cells and status rules, all layers together, the left half can pass on to the
                               // right half at once (its split queue of 112, less 7); above it the right half keeps its old
                               // lights. A firmware fix that sends them in waves is proposed upstream.
+// Standard sRGB decode LUT (0-255); matches moergo-rmk lighting_output.rs verified thresholds:
+// Glove80 (ceiling 204 -> floor 7, #fff->204, #808080->44), Go60 (ceiling 102 -> floor 18, #fff->102, #808080->22).
+// Re-verify against crates/moergo-rmk/src/lighting_output.rs on firmware bumps.
+const SRGB_DECODE = Array.from({ length: 256 }, (_, i) => {
+    const s = i / 255;
+    const lin = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    return Math.round(lin * 255);
+});
+const RMK_BOARD = {
+    glove80: {
+        ceiling: 204,
+        floor: 7,
+        layers: 16,
+        magicLayer: 2,
+        wakeLayers: [],
+        layerNames: { 0: 'Base', 1: 'Lower', 2: 'Magic', 3: 'Games', 4: 'Mac Hyper' }
+    },
+    go60: {
+        ceiling: 102,
+        floor: 18,
+        layers: 16,
+        magicLayer: 3,
+        wakeLayers: [3],
+        layerNames: { 0: 'Base', 1: 'Keypad', 2: 'Symbol Nav', 3: 'Magic', 4: 'Factory' }
+    }
+};
+const rmkLimitCh = (c, k) => Math.floor((c * k + 127) / 255);
+const rmkDuty = (v, ceiling) => rmkLimitCh(SRGB_DECODE[clamp(Math.round(v), 0, 255)], ceiling);
+const rmkVisible = (rgb, ceiling) => rgb.some((v) => rmkDuty(v, ceiling) > 0);
+const rmkDutyToSrgb = (duty) => {
+    if (duty <= 0) return 0;
+    const lin = clamp(duty, 0, 255) / 255;
+    const s = lin <= 0.0031308 ? lin * 12.92 : 1.055 * Math.pow(lin, 1 / 2.4) - 0.055;
+    return Math.round(clamp(s, 0, 1) * 255);
+};
+const rmkBoardPreviewRgb = (rgb, ceiling) => rgb.map((v) => rmkDutyToSrgb(rmkDuty(v, ceiling)));
+const rmkLayerRepeatState = { hw: '', extra: new Set() };
+function rmkLayerLabel(hw, n) {
+    const spec = RMK_BOARD[hw];
+    const name = spec && spec.layerNames ? spec.layerNames[n] : null;
+    return name ? `${n} (${name})` : `${n}`;
+}
+function syncRmkLayerControls(hw) {
+    const spec = RMK_BOARD[hw];
+    const sel = document.getElementById('rmk-layer');
+    const rep = document.getElementById('rmkRepeatLayers');
+    if (!spec || !sel) return;
+    if (sel.dataset.board !== hw || !sel.options.length) {
+        const prev = clamp(parseInt(sel.value, 10) || 0, 0, spec.layers - 1);
+        sel.innerHTML = Array.from({ length: spec.layers }, (_, i) =>
+            `<option value="${i}">${rmkLayerLabel(hw, i)}</option>`
+        ).join('');
+        sel.value = String(prev);
+        sel.dataset.board = hw;
+    }
+    if (rmkLayerRepeatState.hw !== hw) {
+        rmkLayerRepeatState.hw = hw;
+        rmkLayerRepeatState.extra = new Set();
+    }
+    const primary = clamp(parseInt(sel.value, 10) || 0, 0, spec.layers - 1);
+    if (rep) {
+        const namedKeys = Object.keys(spec.layerNames).map(Number);
+        rep.innerHTML = '<span>Repeat on:</span>' + namedKeys.map(n => {
+            const isPrimary = n === primary;
+            const checked = isPrimary || rmkLayerRepeatState.extra.has(n);
+            return `<label class="scene-repeat-chip${checked ? ' checked' : ''}"><input type="checkbox" ${checked ? 'checked' : ''} ${isPrimary ? 'disabled' : ''} onchange="toggleRepeatLayer(${n}, this.checked)">${n}: ${spec.layerNames[n]}</label>`;
+        }).join('');
+    }
+}
+function onSceneLayerChange() {
+    const hw = document.getElementById('hwSelect').value;
+    syncRmkLayerControls(hw);
+    rmkGenerate();
+}
+function toggleRepeatLayer(n, on) {
+    if (on) rmkLayerRepeatState.extra.add(n);
+    else rmkLayerRepeatState.extra.delete(n);
+    rmkGenerate();
+}
+function getSelectedSceneLayers(hw) {
+    const spec = RMK_BOARD[hw];
+    const sel = document.getElementById('rmk-layer');
+    const maxL = spec ? spec.layers - 1 : 15;
+    const primary = clamp(parseInt(sel ? sel.value : 0, 10) || 0, 0, maxL);
+    const set = new Set([primary]);
+    rmkLayerRepeatState.extra.forEach(n => { if (n >= 0 && n <= maxL) set.add(n); });
+    return [...set].sort((a, b) => a - b);
+}
 /** What the stored lights cost on Glove80 / Go60 (null for other boards): cells = lit keys on this layer. */
 function rmkCellInfo(cells) {
     const hw = document.getElementById('hwSelect').value, tbl = (typeof RMK_LEDS !== 'undefined') ? RMK_LEDS[hw] : null;
@@ -3615,7 +4054,8 @@ function updateQuickFxBadge() {
     const chName = reactiveLive ? 'reactive' : 'ambient';
     const selEl = document.getElementById(chName + 'PresetSelect');
     const presetKey = selEl ? selEl.value : '';
-    const hit = (typeof RMK_FX_MAP !== 'undefined' && RMK_FX_MAP[chName]) ? RMK_FX_MAP[chName][presetKey] : null;
+    const isCustom = typeof isChannelCustomCode === 'function' && isChannelCustomCode(chName);
+    const hit = (!isCustom && typeof RMK_FX_MAP !== 'undefined' && RMK_FX_MAP[chName]) ? RMK_FX_MAP[chName][presetKey] : null;
     if (badge) {
         badge.textContent = paletteState.active ? `${paletteState.active} · ${Math.round(paletteState.mix * 100)}%` : 'Original';
     }
@@ -3624,7 +4064,11 @@ function updateQuickFxBadge() {
         fxBtn.hidden = !(hw === 'glove80' || hw === 'go60');
     }
     if (banner && bannerText) {
-        if (hit) {
+        if (isCustom) {
+            const label = typeof extractCodeLabel === 'function' ? extractCodeLabel(chName) : null;
+            bannerText.textContent = `${label ? `"${label}" (custom code)` : 'Custom code'} — no automatic PaletteFX match.`;
+            banner.hidden = false;
+        } else if (hit) {
             bannerText.innerHTML = `Recommended for this ${chName} preset: <b>${hit[0]}</b> (${hit[1]})`;
             banner.hidden = false;
         } else {
@@ -4094,6 +4538,7 @@ function applyThemeState(st) {
     } else {
         renderPaletteSwatches();
     }
+    if (typeof applyLayerFallback === 'function') applyLayerFallback();
     if (typeof kbFitInvalidate === 'function') kbFitInvalidate();
     if (typeof refreshExport === 'function') refreshExport();
 }
@@ -4227,7 +4672,9 @@ const RMK_FX_MAP = {
         energyBeam: ['Tracer', 'approximate'], needleH: ['Tracer', 'close'], needleV: ['Tracer', 'close']
     }
 };
-// Parameter names/defaults are the ones in config/glove80.toml and go60.toml; only Crosshair, Comet, Rain and Keyfall are visible there.
+// NOTE (firmware report F3): Crosshair's compiled row in moergo-rmk lighting.rs is [0, 90, 11, 170, 1, 0, 173].
+// Parameter names/defaults below come from moergo-config TOMLs; confirm canonical source with the firmware owner
+// before changing existing preset defaults.
 function rmkParams(fx, p) {
     const raw = rmkRawParams(fx, p), ranges = RMK_PARAM_RANGES[fx];
     if (!raw || !ranges) return raw;
@@ -4261,7 +4708,237 @@ function rmkSetOut(id, hlId, text) { document.getElementById(id).value = text; s
 // does not run it yet and rejects it on paste, so it is labelled as Studio-only.
 let rmkWhich = 'ambient';
 try { rmkWhich = localStorage.getItem('rgbstudio.rmkWhich') || 'ambient'; } catch (e) {}
+function stripConfigForCompare(src) {
+    return String(src || '').replace(/\/\*CONFIG[\s\S]*?CONFIG\*\//g, '').replace(/\s+/g, ' ').trim();
+}
+function isChannelCustomCode(chName) {
+    const ch = channels[chName];
+    if (!ch) return false;
+    const presetEl = document.getElementById(ch.presetSelectId);
+    const presetKey = presetEl ? presetEl.value : '';
+    if (String(presetKey).startsWith(CUSTOM_PREFIX)) return true;
+    const presetSrc = ch.presets && presetKey ? ch.presets[presetKey] : '';
+    if (!presetSrc || !ch.editorEl) return !!ch.dirty;
+    return stripConfigForCompare(ch.editorEl.value) !== stripConfigForCompare(presetSrc);
+}
+function extractCodeLabel(chName) {
+    const ch = channels[chName];
+    const src = ch && ch.editorEl ? ch.editorEl.value : '';
+    const m = src.match(/^\s*\/\/\s*LABEL:\s*(.+?)\s*$/m);
+    return m ? m[1].trim() : null;
+}
+function effectiveSourceName(chName) {
+    if (isChannelCustomCode(chName)) return extractCodeLabel(chName) || 'Custom code';
+    return rmkLabel(chName + 'PresetSelect');
+}
+function findBestSceneTime(tbl, ach, currentT, hw) {
+    const black = [0, 0, 0, 1];
+    if (!ach || !ach.shaderFn || !tbl.length) return { t: currentT, litCount: 0 };
+    const boardKey = hw || (document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '');
+    const boardSpec = (typeof RMK_BOARD !== 'undefined' && RMK_BOARD[boardKey]) ? RMK_BOARD[boardKey] : null;
+    const ceiling = boardSpec ? boardSpec.ceiling : null;
+    const candidates = new Set();
+    for (let i = 1; i <= 40; i++) candidates.add(Number((i * 0.1).toFixed(1)));
+    [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0].forEach(v => candidates.add(v));
+    if (typeof fitRes !== 'undefined' && fitRes.loopMs && fitRes.loopMs > 0) {
+        const p = fitRes.loopMs / 1000;
+        [0.25, 0.5, 0.75].forEach(frac => candidates.add(Number((p * frac).toFixed(1))));
+    }
+    let best = { t: currentT, litCount: -1, sumLuma: -1 };
+    candidates.forEach((candT) => {
+        if (candT <= 0) return;
+        let lit = 0, luma = 0;
+        for (let i = 0; i < tbl.length; i++) {
+            const k = activeLayout[i];
+            const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
+            const ny = (k.y - layoutBounds.minY) / layoutBounds.height;
+            let c = black;
+            try { c = over(parseCSSColor(ach.shaderFn(nx, ny, candT, ach.params)), black); } catch (e) {}
+            if (typeof applyActivePalette === 'function') c = applyActivePalette(c);
+            const r = Math.round(clamp(c[0], 0, 255));
+            const g = Math.round(clamp(c[1], 0, 255));
+            const b = Math.round(clamp(c[2], 0, 255));
+            const visible = ceiling !== null ? rmkVisible([r, g, b], ceiling) : (r > 0 || g > 0 || b > 0);
+            if (visible) {
+                lit++;
+                luma += r * 0.299 + g * 0.587 + b * 0.114;
+            }
+        }
+        const betterCount = lit > best.litCount;
+        const sameCountMoreBright = lit === best.litCount && luma > best.sumLuma + 5;
+        const tieCloserToMid = lit === best.litCount && Math.abs(luma - best.sumLuma) <= 5 && Math.abs(candT - 0.5) < Math.abs(best.t - 0.5);
+        if (betterCount || sameCountMoreBright || tieCloserToMid) {
+            best = { t: candT, litCount: lit, sumLuma: luma };
+        }
+    });
+    return best;
+}
+const sceneTlCache = { key: '', maxT: 4, samples: [] };
+function onSceneTimeScrub(val) {
+    const tEl = document.getElementById('rmk-t');
+    if (tEl) tEl.value = String(Number(parseFloat(val) || 0).toFixed(2).replace(/\.00$/, ''));
+    rmkGenerate();
+}
+function onSceneTimeInput() {
+    const tEl = document.getElementById('rmk-t');
+    const rEl = document.getElementById('rmk-t-range');
+    const t = Math.max(0, parseFloat(tEl ? tEl.value : 0) || 0);
+    if (rEl) {
+        if (t > parseFloat(rEl.max)) rEl.max = String(Math.ceil(t));
+        rEl.value = String(t);
+    }
+    rmkGenerate();
+}
+function updateSceneTimelineUI(hw, tbl, ach, t, litCount) {
+    const tLabel = document.getElementById('sceneTlTime');
+    const litLabel = document.getElementById('sceneTlLit');
+    const rEl = document.getElementById('rmk-t-range');
+    const cv = document.getElementById('sceneTimelineCanvas');
+    if (tLabel) tLabel.textContent = `${t.toFixed(2)}s`;
+    if (litLabel) litLabel.textContent = `${litCount}/${tbl.length} LEDs lit`;
+    const maxT = Math.max(4, Math.ceil(t));
+    if (rEl) {
+        if (String(maxT) !== rEl.max) rEl.max = String(maxT);
+        rEl.value = String(t);
+    }
+    if (!cv) return;
+    const palKey = (typeof paletteState !== 'undefined' && paletteState.active) ? `${paletteState.active}:${paletteState.mix}` : '';
+    const cacheKey = `${hw}|${maxT}|${ach.editorEl ? ach.editorEl.value : ''}|${JSON.stringify(ach.params)}|${palKey}`;
+    if (sceneTlCache.key !== cacheKey) {
+        const steps = 48;
+        const samples = [];
+        const black = [0, 0, 0, 1];
+        const boardSpec = (typeof RMK_BOARD !== 'undefined' && RMK_BOARD[hw]) ? RMK_BOARD[hw] : null;
+        const ceiling = boardSpec ? boardSpec.ceiling : null;
+        for (let s = 0; s <= steps; s++) {
+            const st = (s / steps) * maxT;
+            let lit = 0;
+            if (ach && ach.shaderFn) {
+                for (let i = 0; i < tbl.length; i++) {
+                    const k = activeLayout[i];
+                    const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
+                    const ny = (k.y - layoutBounds.minY) / layoutBounds.height;
+                    let c = black;
+                    try { c = over(parseCSSColor(ach.shaderFn(nx, ny, st, ach.params)), black); } catch (e) {}
+                    if (typeof applyActivePalette === 'function') c = applyActivePalette(c);
+                    const rgb = [0, 1, 2].map((j) => Math.round(clamp(c[j], 0, 255)));
+                    const visible = ceiling !== null ? rmkVisible(rgb, ceiling) : (rgb[0] > 0 || rgb[1] > 0 || rgb[2] > 0);
+                    if (visible) lit++;
+                }
+            }
+            samples.push(lit / Math.max(1, tbl.length));
+        }
+        sceneTlCache.key = cacheKey;
+        sceneTlCache.maxT = maxT;
+        sceneTlCache.samples = samples;
+    }
+    const rect = cv.parentElement ? cv.parentElement.getBoundingClientRect() : null;
+    const w = Math.max(120, Math.floor((rect && rect.width) || 260));
+    const h = Math.max(24, Math.floor((rect && rect.height) || 28));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    const pts = sceneTlCache.samples;
+    if (!pts.length) return;
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const stroke = isLight ? '#1a73e8' : '#00e676';
+    const fill = isLight ? 'rgba(26, 115, 232, 0.18)' : 'rgba(0, 230, 118, 0.2)';
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    pts.forEach((v, i) => {
+        const x = (i / (pts.length - 1)) * w;
+        const y = h - 2 - v * (h - 5);
+        ctx.lineTo(x, y);
+    });
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.beginPath();
+    pts.forEach((v, i) => {
+        const x = (i / (pts.length - 1)) * w;
+        const y = h - 2 - v * (h - 5);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+}
+function updateSceneBudgetChips(cellsCount, rawColours, finalColours, colourLimit, rightCells, wasCapped, otherColours = 0, sharedColours = finalColours) {
+    const setChip = (id, label, value, status) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.className = 'scene-budget-chip' + (status ? ' ' + status : '');
+        el.innerHTML = `<span>${label}</span><b>${value}</b>`;
+    };
+    const cStatus = cellsCount > RMK_CELL_LIMIT ? 'over' : cellsCount >= Math.round(RMK_CELL_LIMIT * 0.65) ? 'warn' : '';
+    setChip('sceneBudgetCells', 'Cells', `${cellsCount} / ${RMK_CELL_LIMIT}`, cStatus);
+    const colStatus = sharedColours > RMK_LIGHT_LIMIT
+        ? 'over'
+        : (rawColours > RMK_LIGHT_LIMIT || sharedColours >= Math.round(RMK_LIGHT_LIMIT * 0.8))
+            ? 'warn'
+            : '';
+    const colVal = otherColours > 0
+        ? `${finalColours}+${otherColours} = ${sharedColours}/${RMK_LIGHT_LIMIT}`
+        : wasCapped
+            ? `${rawColours} → ${finalColours}/${colourLimit}`
+            : `${finalColours} / ${RMK_LIGHT_LIMIT}`;
+    setChip('sceneBudgetColours', 'Colours', colVal, colStatus);
+    const rStatus = rightCells > RMK_RIGHT_LIMIT ? 'over' : rightCells >= Math.round(RMK_RIGHT_LIMIT * 0.65) ? 'warn' : '';
+    setChip('sceneBudgetRight', 'Right half', `${rightCells} / ${RMK_RIGHT_LIMIT}`, rStatus);
+}
+function jumpToBestSceneTime(tVal) {
+    const tEl = document.getElementById('rmk-t');
+    const rEl = document.getElementById('rmk-t-range');
+    if (tEl) tEl.value = String(tVal);
+    if (rEl) {
+        if (tVal > parseFloat(rEl.max)) rEl.max = String(Math.ceil(tVal));
+        rEl.value = String(tVal);
+    }
+    rmkGenerate();
+}
+function applyLayerFallback() {
+    const ambOn = !!(channels.ambient && channels.ambient.enabled);
+    const rxOn = !!(channels.reactive && channels.reactive.enabled);
+
+    // JS Effect fallback
+    if (!rxOn && ambOn && (rmkWhich === 'reactive' || rmkWhich === 'both')) {
+        rmkWhich = 'ambient';
+    } else if (!ambOn && rxOn && (rmkWhich === 'ambient' || rmkWhich === 'both')) {
+        rmkWhich = 'reactive';
+    }
+
+    // PaletteFX source fallback
+    const fxSrcEl = document.getElementById('rmk-fxsrc');
+    if (fxSrcEl) {
+        if (fxSrcEl.value === 'reactive' && !rxOn && ambOn) fxSrcEl.value = 'ambient';
+        else if (fxSrcEl.value === 'ambient' && !ambOn && rxOn) fxSrcEl.value = 'reactive';
+    }
+
+    // Top export format fallback when Ambient-only formats become unavailable
+    const activeFmt = currentExport === 'rmk' ? currentRmkOut : currentExport;
+    const isAmbOnly = activeFmt === 'zmk' || activeFmt === 'moergo' || activeFmt === 'scene';
+    if (!ambOn && isAmbOnly) {
+        const hw = document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '';
+        const isRmk = hw === 'glove80' || hw === 'go60';
+        const fallback = (rxOn && isRmk) ? 'fx' : 'code';
+        currentExport = 'rmk';
+        currentRmkOut = fallback;
+        try {
+            localStorage.setItem('rgbstudio.export', currentExport);
+            localStorage.setItem('rgbstudio.rmkOut', currentRmkOut);
+        } catch (e) {}
+    } else if (!ambOn && !rxOn && activeFmt === 'fx') {
+        currentExport = 'rmk';
+        currentRmkOut = 'code';
+    }
+}
 function setFxSource(src) {
+    const ambOn = !!(channels.ambient && channels.ambient.enabled);
+    const rxOn = !!(channels.reactive && channels.reactive.enabled);
+    if (src === 'ambient' && !ambOn) return;
+    if (src === 'reactive' && !rxOn) return;
     const el = document.getElementById('rmk-fxsrc');
     if (el) el.value = src;
     updateLayerClarityUI();
@@ -4277,15 +4954,60 @@ function updateLayerClarityUI() {
     if (ambCard) ambCard.classList.toggle('off', !ambOn);
     if (rxCard) rxCard.classList.toggle('off', !rxOn);
 
+    // 1b. Visual dimming + quick "Turn on" button on Controls tab cards
+    const guiAmb = document.getElementById('guiCardAmbient');
+    const guiRx = document.getElementById('guiCardReactive');
+    if (guiAmb) guiAmb.classList.toggle('layer-off', !ambOn);
+    if (guiRx) guiRx.classList.toggle('layer-off', !rxOn);
+    const ambTurnOn = document.getElementById('ambientTurnOnBtn');
+    const rxTurnOn = document.getElementById('reactiveTurnOnBtn');
+    if (ambTurnOn) ambTurnOn.hidden = ambOn;
+    if (rxTurnOn) rxTurnOn.hidden = rxOn;
+
+    // 1c. Top Export format tabs: dim & disable formats whose required layer is off
+    const hw = document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '';
+    const isRmk = hw === 'glove80' || hw === 'go60';
+    ['zmk', 'moergo', 'scene'].forEach((id) => {
+        const btn = document.getElementById('exp-dest-' + id);
+        if (!btn) return;
+        btn.disabled = !ambOn;
+        btn.classList.toggle('layer-disabled', !ambOn);
+        if (!ambOn) btn.title = 'Ambient layer is turned off';
+        else if (id === 'scene' && !isRmk) btn.title = 'Requires Glove80 or Go60';
+        else btn.title = '';
+    });
+    const fxDestBtn = document.getElementById('exp-dest-fx');
+    if (fxDestBtn) {
+        const noLayer = !ambOn && !rxOn;
+        fxDestBtn.disabled = noLayer;
+        fxDestBtn.classList.toggle('layer-disabled', noLayer);
+        if (noLayer) fxDestBtn.title = 'Turn on Ambient or Reactive first';
+        else if (!isRmk) fxDestBtn.title = 'Requires Glove80 or Go60';
+        else fxDestBtn.title = '';
+    }
+
     // 2. JavaScript export layer segmented buttons
     const which = (typeof rmkWhich !== 'undefined') ? rmkWhich : 'ambient';
+    const whichSel = document.getElementById('rmkCodeWhich');
     document.querySelectorAll('[data-codewhich]').forEach((btn) => {
         const v = btn.getAttribute('data-codewhich');
+        const disallowed = (v === 'ambient' && !ambOn) || (v === 'reactive' && !rxOn) || (v === 'both' && (!ambOn || !rxOn));
+        btn.disabled = disallowed;
+        btn.classList.toggle('layer-disabled', disallowed);
+        btn.title = disallowed
+            ? (v === 'ambient' ? 'Ambient layer is turned off' : v === 'reactive' ? 'Reactive layer is turned off' : 'Requires both Ambient and Reactive turned on')
+            : '';
         btn.classList.remove('active', 'active-rx', 'active-both');
         if (v === which) {
             btn.classList.add(v === 'reactive' ? 'active-rx' : v === 'both' ? 'active-both' : 'active');
         }
     });
+    if (whichSel) {
+        Array.from(whichSel.options).forEach((opt) => {
+            const v = opt.value;
+            opt.disabled = (v === 'ambient' && !ambOn) || (v === 'reactive' && !rxOn) || (v === 'both' && (!ambOn || !rxOn));
+        });
+    }
 
     // 3. Quiet Ambient-only indicator when Reactive is enabled
     document.querySelectorAll('[data-rxskip]').forEach((el) => {
@@ -4297,12 +5019,34 @@ function updateLayerClarityUI() {
     const fxSrc = fxSrcEl && fxSrcEl.value === 'reactive' ? 'reactive' : 'ambient';
     document.querySelectorAll('[data-fxsrc]').forEach((btn) => {
         const v = btn.getAttribute('data-fxsrc');
+        const disallowed = (v === 'ambient' && !ambOn) || (v === 'reactive' && !rxOn);
+        btn.disabled = disallowed;
+        btn.classList.toggle('layer-disabled', disallowed);
+        btn.title = disallowed ? (v === 'ambient' ? 'Ambient layer is turned off' : 'Reactive layer is turned off') : '';
         btn.classList.remove('active', 'active-rx');
         if (v === fxSrc) btn.classList.add(v === 'reactive' ? 'active-rx' : 'active');
     });
+    if (fxSrcEl) {
+        Array.from(fxSrcEl.options).forEach((opt) => {
+            opt.disabled = (opt.value === 'ambient' && !ambOn) || (opt.value === 'reactive' && !rxOn);
+        });
+    }
+    const ovSel = document.getElementById('rmk-overlay');
+    if (ovSel) {
+        const autoRxOpt = Array.from(ovSel.options).find((o) => o.value === 'auto-rx');
+        if (autoRxOpt) {
+            autoRxOpt.disabled = !rxOn;
+            autoRxOpt.title = rxOn ? '' : 'Reactive layer is turned off';
+        }
+    }
 }
 
 function rmkSetWhich(v) {
+    const ambOn = !!(channels.ambient && channels.ambient.enabled);
+    const rxOn = !!(channels.reactive && channels.reactive.enabled);
+    if (v === 'ambient' && !ambOn) return;
+    if (v === 'reactive' && !rxOn) return;
+    if (v === 'both' && (!ambOn || !rxOn)) return;
     rmkWhich = ['ambient', 'reactive', 'both'].includes(v) ? v : 'ambient';
     try { localStorage.setItem('rgbstudio.rmkWhich', rmkWhich); } catch (e) {}
     updateLayerClarityUI();
@@ -4361,12 +5105,22 @@ function rmkGenerate() {
     if (copyBtn && !/Copied|Failed/.test(copyBtn.innerText)) copyBtn.innerText = rmkWhich === 'reactive' ? '📋 Copy Reactive Code' : rmkWhich === 'both' ? '📋 Copy Both' : '📋 Copy Ambient Code';
     const noteEl = document.getElementById('rmkCodeNote');
     if (noteEl) {
-        const reactiveOn = channels.reactive.enabled && !!channels.reactive.shaderFn;
-        if (rmkWhich === 'ambient' && reactiveOn) {
+        const ambOn = !!(channels.ambient && channels.ambient.enabled);
+        const rxOn = !!(channels.reactive && channels.reactive.enabled);
+        const reactiveLive = rxOn && !!channels.reactive.shaderFn;
+        if (!ambOn && !rxOn) {
+            noteEl.className = 'exp-inline-note';
+            noteEl.innerHTML = '<span>Both layers are turned off.</span> <span class="exp-inline-actions"><button type="button" class="btn-soft btn-xs" onclick="enableChannel(\'ambient\')">Turn on Ambient</button> <button type="button" class="btn-soft btn-xs" onclick="enableChannel(\'reactive\')">Turn on Reactive</button></span>';
+            noteEl.hidden = false;
+        } else if (rmkWhich === 'ambient' && reactiveLive && ambOn) {
+            noteEl.className = 'exp-inline-note info';
             noteEl.innerHTML = '<span>Exporting Ambient only.</span> <button type="button" class="btn-soft btn-xs" onclick="rmkSetWhich(\'both\')">Include Reactive</button>';
             noteEl.hidden = false;
         } else if (rmkWhich !== 'ambient') {
-            noteEl.innerHTML = '<span>Reactive code is Studio-only (GLIDE4RMK runs Ambient only).</span> <button type="button" class="btn-soft btn-xs" onclick="rmkSetWhich(\'ambient\')">Ambient only</button>';
+            noteEl.className = 'exp-inline-note info';
+            noteEl.innerHTML = ambOn
+                ? '<span>Reactive code is Studio-only (GLIDE4RMK runs Ambient only).</span> <button type="button" class="btn-soft btn-xs" onclick="rmkSetWhich(\'ambient\')">Ambient only</button>'
+                : '<span>Reactive code is Studio-only (Ambient layer is turned off).</span> <button type="button" class="btn-soft btn-xs" onclick="enableChannel(\'ambient\')">Turn on Ambient</button>';
             noteEl.hidden = false;
         } else {
             noteEl.hidden = true;
@@ -4376,6 +5130,10 @@ function rmkGenerate() {
     const sel = document.getElementById('rmk-fx');
     if (!sel.options.length) {
         sel.innerHTML = '<option value="auto">Auto (closest)</option>' + RMK_EFFECTS.map(e => `<option>${e}</option>`).join('');
+    }
+    const overlaySel = document.getElementById('rmk-overlay');
+    if (overlaySel && !overlaySel.options.length) {
+        overlaySel.innerHTML = '<option value="none">None</option><option value="auto-rx">Auto (Reactive)</option>' + RMK_EFFECTS.map(e => `<option>${e}</option>`).join('');
     }
     const paletteSel = document.getElementById('rmk-palette');
     if (!paletteSel.options.length) {
@@ -4396,12 +5154,19 @@ function rmkGenerate() {
         return;
     }
     const board = hw === 'glove80' ? 'Glove80' : 'Go60';
+    const boardSpec = RMK_BOARD[hw];
+    const ceiling = boardSpec ? boardSpec.ceiling : 255;
+    syncRmkLayerControls(hw);
 
     // ---- Snapshot -> [[lighting.scene]] ----
-    const layer = clamp(parseInt(document.getElementById('rmk-layer').value) || 0, 0, 31);
+    const targetLayers = getSelectedSceneLayers(hw);
+    const layerLabelList = targetLayers.map(l => rmkLayerLabel(hw, l)).join(', ');
     const t = Math.max(0, parseFloat(document.getElementById('rmk-t').value) || 0);
     const skip = document.getElementById('rmk-skip').checked, inline = document.getElementById('rmk-fmt').value === 'inline';
-    const ach = channels.ambient, black = [0, 0, 0, 1], cells = [];
+    const ach = channels.ambient, black = [0, 0, 0, 1];
+    let litCount = 0;
+    let droppedDarkBefore = 0;
+    const preQuantCells = [];
     tbl.forEach(([row, col, led], i) => {
         const k = activeLayout[i];
         const nx = (k.x - layoutBounds.minX) / layoutBounds.width, ny = (k.y - layoutBounds.minY) / layoutBounds.height;
@@ -4409,42 +5174,166 @@ function rmkGenerate() {
         if (ach.shaderFn) { try { c = over(parseCSSColor(ach.shaderFn(nx, ny, t, ach.params)), black); } catch (e) {} }
         if (typeof applyActivePalette === 'function') c = applyActivePalette(c);
         const rgb = [0, 1, 2].map((j) => Math.round(clamp(c[j], 0, 255)));
-        if (skip && rgb.every((v) => v === 0)) return;
-        cells.push({ led, rgb, label: k.label || ('[' + row + ',' + col + ']') });
+        const visBefore = rmkVisible(rgb, ceiling);
+        if (visBefore) litCount++;
+        else if (rgb.some(v => v > 0)) droppedDarkBefore++;
+        if (skip && !visBefore) return;
+        preQuantCells.push({ led, rgb, label: k.label || ('[' + row + ',' + col + ']'), visBefore });
     });
+    const rawHexSet = new Set(preQuantCells.map(cell => rmkHex(cell.rgb)));
+    const rawColours = rawHexSet.size;
     const colourLimit = clamp(parseInt(document.getElementById('rmk-colours').value) || RMK_LIGHT_LIMIT, 1, RMK_LIGHT_LIMIT);
-    const fewer = rmkFewerColours(cells.map((cell) => cell.rgb), colourLimit);
-    cells.forEach((cell, j) => { cell.hex = rmkHex(fewer.colours[j]); });
-    const colours = new Set(cells.map((cell) => cell.hex)).size, rightCells = cells.filter((cell) => cell.led >= tbl.length / 2).length;
-    let out = `# RGB Lighting Studio -> RMK: "${rmkLabel('ambientPresetSelect')}" at t=${t}s, ${board}, layer ${layer} (${cells.length} of ${tbl.length} LEDs)\n`;
+    const otherColoursEl = document.getElementById('rmk-colours-other');
+    const otherColours = clamp(parseInt(otherColoursEl ? otherColoursEl.value : 0, 10) || 0, 0, RMK_LIGHT_LIMIT);
+    const fewer = rmkFewerColours(preQuantCells.map((cell) => cell.rgb), colourLimit);
+    let droppedDarkAfterQuant = 0;
+    const cells = [];
+    preQuantCells.forEach((cell, j) => {
+        const rgbReduced = fewer.colours[j];
+        const visAfter = rmkVisible(rgbReduced, ceiling);
+        if (!visAfter) {
+            if (cell.visBefore) droppedDarkAfterQuant++;
+            if (skip) return;
+        }
+        cells.push({ led: cell.led, rgb: rgbReduced, hex: rmkHex(rgbReduced), label: cell.label, invisible: !visAfter });
+    });
+    const totalDroppedDark = droppedDarkBefore + droppedDarkAfterQuant;
+    const perLayerRight = cells.filter((cell) => cell.led >= tbl.length / 2).length;
+    const totalCells = cells.length * targetLayers.length;
+    const totalRightCells = perLayerRight * targetLayers.length;
+    const colours = new Set(cells.map((cell) => cell.hex)).size;
+    const sharedColours = colours + otherColours;
+    updateSceneTimelineUI(hw, tbl, ach, t, litCount);
+    updateSceneBudgetChips(totalCells, rawColours, colours, colourLimit, totalRightCells, fewer.step > 1, otherColours, sharedColours);
+    const hasMagic = boardSpec && targetLayers.includes(boardSpec.magicLayer);
+    const magicNote = document.getElementById('sceneMagicNote');
+    if (magicNote) {
+        if (hasMagic) {
+            const wakeHint = boardSpec.wakeLayers && boardSpec.wakeLayers.includes(boardSpec.magicLayer) ? ' It is also a wake layer on Go60.' : '';
+            magicNote.innerHTML = `<span>Target includes <b>layer ${boardSpec.magicLayer} (Magic)</b>, where firmware drives status lighting.${wakeHint}</span>`;
+            magicNote.hidden = false;
+        } else {
+            magicNote.hidden = true;
+        }
+    }
+    const floorNote = document.getElementById('sceneFloorNote');
+    if (floorNote) {
+        if (totalDroppedDark > 0) {
+            const detail = droppedDarkAfterQuant > 0
+                ? ` (${droppedDarkBefore} dim pre-quant + ${droppedDarkAfterQuant} rounded dark)`
+                : '';
+            floorNote.innerHTML = `<span>${skip ? 'Dropped' : 'Flagged'} <b>${totalDroppedDark}</b> LED${totalDroppedDark === 1 ? '' : 's'} below ${board}'s dark floor (sRGB &lt; ${boardSpec.floor} at ${Math.round(ceiling / 255 * 100)}% ceiling)${detail}.</span>`;
+            floorNote.hidden = false;
+        } else {
+            floorNote.hidden = true;
+        }
+    }
+    const sparseThreshold = Math.max(8, Math.round(tbl.length * 0.15));
+    const isSparse = litCount <= sparseThreshold;
+    const bestScene = (isSparse && ach.shaderFn) ? findBestSceneTime(tbl, ach, t, hw) : null;
+    const canJump = !!(bestScene && bestScene.litCount > litCount);
+    const sparseNote = document.getElementById('sceneSparseNote');
+    if (sparseNote) {
+        if (isSparse) {
+            const msg = litCount === 0
+                ? `No visible LEDs at t=${t}s on ${board}.`
+                : `Only ${litCount} of ${tbl.length} LEDs are visible at t=${t}s on ${board}.`;
+            sparseNote.innerHTML = canJump
+                ? `<span>${msg} Jump to <b>t=${bestScene.t}s</b> (${bestScene.litCount}/${tbl.length} LEDs lit).</span> <button type="button" class="btn-accent btn-xs" onclick="jumpToBestSceneTime(${bestScene.t})">Jump to t=${bestScene.t}s</button>`
+                : `<span>${msg} Try scrubbing the timeline above to capture a fuller frame.</span>`;
+            sparseNote.hidden = false;
+        } else {
+            sparseNote.hidden = true;
+        }
+    }
+    const ambSourceName = effectiveSourceName('ambient');
+    const outCells = [];
+    targetLayers.forEach(lyr => {
+        cells.forEach(c => outCells.push({ ...c, layer: lyr }));
+    });
+    let out = `# RGB Lighting Studio -> RMK: "${ambSourceName}" at t=${t}s, ${board}, layer${targetLayers.length > 1 ? 's' : ''} ${layerLabelList} (${cells.length}/${tbl.length} LEDs per layer${targetLayers.length > 1 ? `, ${totalCells} total across ${targetLayers.length} layers` : ''})\n`;
+    out += `# Policy: scenes are per-layer; default effective-only hides layer 0 on other layers.\n`;
+    out += `# To keep scenes visible under active layers: moergo-control lighting scene-policy active-stack\n`;
+    out += `# Output: ${board} ceiling ${ceiling}/255 (${Math.round(ceiling / 255 * 100)}%), dark floor sRGB < ${boardSpec.floor}` + (totalDroppedDark > 0 ? ` — ${skip ? 'dropped' : 'flagged'} ${totalDroppedDark} invisible cell${totalDroppedDark === 1 ? '' : 's'} (${droppedDarkBefore} pre-quant, ${droppedDarkAfterQuant} after rounding)` : '') + `\n`;
+    if (hasMagic) {
+        out += `# Warning: includes Magic layer (${boardSpec.magicLayer}), where firmware drives status lighting.\n`;
+    }
+    if (isSparse) {
+        out += `# Note: Only ${litCount} of ${tbl.length} LEDs are visible at t=${t}s.` + (canJump ? ` Try t=${bestScene.t}s (${bestScene.litCount}/${tbl.length} LEDs lit).` : ' Try scrubbing Time (s).') + '\n';
+    }
     out += inline ? `# Goes inside [lighting] in config/${hw}.toml as scene = [...].\n`
                   : `# Append to config/${hw}.toml ([lighting]), then: just diff && just apply\n`;
-    const sci = rmkCellInfo(cells.length);
+    const sci = rmkCellInfo(totalCells);
     if (sci) {
-        out += `# Cells: ${cells.length}/${RMK_CELL_LIMIT} across all layers` + (sci.over ? ' (OVER LIMIT)' : '') + `\n`;
-        out += `# Colours: ${colours}/${RMK_LIGHT_LIMIT}` + (fewer.step > 1 ? ` (capped at ${colourLimit})` : '') + ` · Right half: ${rightCells}/${RMK_RIGHT_LIMIT}\n`;
+        out += `# Cells: ${totalCells}/${RMK_CELL_LIMIT} across all layers` + (sci.over ? ' (OVER LIMIT)' : '') + `\n`;
+        out += `# Colours: ${colours}/${RMK_LIGHT_LIMIT}` + (otherColours > 0 ? ` + ${otherColours} other = ${sharedColours}/${RMK_LIGHT_LIMIT}${sharedColours > RMK_LIGHT_LIMIT ? ' (OVER LIMIT)' : ''}` : '') + (fewer.step > 1 ? ` (capped from ${rawColours} to ${colourLimit})` : '') + ` · Right half: ${totalRightCells}/${RMK_RIGHT_LIMIT}${totalRightCells > RMK_RIGHT_LIMIT ? ' (OVER LIMIT)' : ''}\n`;
     }
-    if (inline) out += 'scene = [\n' + cells.map(c => `  { layer = ${layer}, led = ${c.led}, color = "${c.hex}" },  # ${c.label}`).join('\n') + '\n]\n';
-    else out += cells.map(c => `\n[[lighting.scene]]\nlayer = ${layer}\nled = ${c.led}  # ${c.label}\ncolor = "${c.hex}"`).join('\n') + '\n';
+    if (inline) out += 'scene = [\n' + outCells.map(c => `  { layer = ${c.layer}, led = ${c.led}, color = "${c.hex}" },  # ${c.label}${c.invisible ? ' (invisible: below dark floor)' : ''}`).join('\n') + '\n]\n';
+    else out += outCells.map(c => `\n[[lighting.scene]]\nlayer = ${c.layer}\nled = ${c.led}  # ${c.label}${c.invisible ? ' (invisible: below dark floor)' : ''}\ncolor = "${c.hex}"`).join('\n') + '\n';
     rmkSetOut('rmkSceneCode', 'rmkSceneHighlight', out);
 
-    // ---- PaletteFX (Ambient-first; never surprises with Reactive) ----
+    // ---- PaletteFX (Ambient-first; honestly handles custom code + optional overlay_effect) ----
     const fxSrcEl = document.getElementById('rmk-fxsrc');
     const chName = (fxSrcEl && fxSrcEl.value === 'reactive') ? 'reactive' : 'ambient';
-    const dirtyNote = document.getElementById('fxDirtyNote');
-    if (dirtyNote) dirtyNote.hidden = !(channels[chName] && channels[chName].dirty);
+    const isCustom = isChannelCustomCode(chName);
+    const customLabel = isCustom ? extractCodeLabel(chName) : null;
     const key = document.getElementById(chName + 'PresetSelect').value;
-    const hit = RMK_FX_MAP[chName][key];
+    const hit = !isCustom ? RMK_FX_MAP[chName][key] : null;
     const pick = sel.value;
     const fx = pick !== 'auto' ? pick : hit ? hit[0] : null;
-    let fxOut = `# PaletteFX for ${board} · Preset: "${rmkLabel(chName + 'PresetSelect')}" (${chName})\n`;
+    const ovPick = overlaySel ? overlaySel.value : 'none';
+    let overlayFx = null;
+    if (ovPick === 'auto-rx') {
+        const rxKey = document.getElementById('reactivePresetSelect').value;
+        const rxCustom = isChannelCustomCode('reactive');
+        const rxHit = (!rxCustom && channels.reactive.enabled) ? RMK_FX_MAP.reactive[rxKey] : null;
+        if (rxHit) overlayFx = rxHit[0];
+    } else if (ovPick && ovPick !== 'none') {
+        overlayFx = ovPick;
+    }
+    const dirtyNote = document.getElementById('fxDirtyNote');
+    if (dirtyNote) {
+        if (isCustom) {
+            const labelText = customLabel ? `"${escapeHtmlText(customLabel)}"` : 'your custom code';
+            const altBtns = chName === 'ambient' && channels.ambient.enabled
+                ? '<span class="exp-inline-actions"><button type="button" class="btn-soft btn-xs" onclick="pickExportFormat(\'code\')">JS Effect</button> <button type="button" class="btn-soft btn-xs" onclick="pickExportFormat(\'scene\')">Scene TOML</button></span>'
+                : '<span class="exp-inline-actions"><button type="button" class="btn-soft btn-xs" onclick="pickExportFormat(\'code\')">JS Effect</button></span>';
+            dirtyNote.className = 'exp-inline-note';
+            dirtyNote.innerHTML = pick === 'auto'
+                ? `<span>PaletteFX cannot translate ${labelText} (custom JS math). Pick a built-in Effect above, or export as JS Effect / Scene TOML.</span> ${altBtns}`
+                : `<span>Using manual effect <b>${escapeHtmlText(pick)}</b> — ${labelText} and its custom controls are not translated.</span>`;
+            dirtyNote.hidden = false;
+        } else {
+            dirtyNote.hidden = true;
+        }
+    }
+    let fxOut = isCustom
+        ? `# PaletteFX for ${board} · Custom code${customLabel ? ': "' + customLabel + '"' : ''} (${chName})\n`
+        : `# PaletteFX for ${board} · Preset: "${rmkLabel(chName + 'PresetSelect')}" (${chName})\n`;
     if (!fx) {
-        fxOut += '# No built-in match. Pick an effect from the Effect menu.\n';
+        if (isCustom) {
+            fxOut += '# PaletteFX only supports built-in firmware effects — it cannot translate custom JS math or /*CONFIG*/ controls.\n';
+            fxOut += '# Pick a built-in effect from the Effect menu to emit [lighting.effects], or use JS Effect / Scene TOML instead.\n';
+        } else {
+            fxOut += '# No built-in match. Pick an effect from the Effect menu.\n';
+        }
     } else {
-        fxOut += pick !== 'auto' ? '# Effect chosen manually.\n' : `# Closest built-in effect (${hit[1]}).\n`;
-        fxOut += `\n[lighting.effects]\neffect = "${fx}"\npalette = "${document.getElementById('rmk-palette').value.replace(/"/g, '')}"\nvalue = 255\nspeed = ${clamp(parseInt(document.getElementById('rmk-speed').value) || 0, 0, 255)}\n`;
-        const prm = rmkParams(fx, channels[chName].params);
-        if (prm) fxOut += `\n[lighting.effects.params.${fx}]\n` + Object.keys(prm).map(n => `${/^[A-Za-z0-9_-]+$/.test(n) ? n : '"' + n + '"'} = ${prm[n]}`).join('\n') + '\n';
+        if (isCustom) {
+            fxOut += '# Effect chosen manually. Custom code math and settings are not translated.\n';
+        } else {
+            fxOut += pick !== 'auto' ? '# Effect chosen manually.\n' : `# Closest built-in effect (${hit[1]}).\n`;
+        }
+        fxOut += `\n[lighting.effects]\neffect = "${fx}"\n`;
+        if (overlayFx) {
+            fxOut += `overlay_effect = "${overlayFx}"  # Verify pair compatibility with just diff\n`;
+        }
+        fxOut += `palette = "${document.getElementById('rmk-palette').value.replace(/"/g, '')}"\nvalue = 255\nspeed = ${clamp(parseInt(document.getElementById('rmk-speed').value) || 0, 0, 255)}\n`;
+        if (!isCustom) {
+            const prm = rmkParams(fx, channels[chName].params);
+            if (prm) fxOut += `\n[lighting.effects.params.${fx}]\n` + Object.keys(prm).map(n => `${/^[A-Za-z0-9_-]+$/.test(n) ? n : '"' + n + '"'} = ${prm[n]}`).join('\n') + '\n';
+        } else if (RMK_PARAM_RANGES[fx]) {
+            fxOut += `# Optional: firmware defaults used for [lighting.effects.params.${fx}] (custom code controls are not mapped).\n`;
+        }
     }
     rmkSetOut('rmkFxCode', 'rmkFxHighlight', fxOut);
     if (typeof updateExportCanvasChip === 'function') updateExportCanvasChip();
