@@ -208,7 +208,78 @@ check("Sweep golden snapshot at t=0.5s produces valid dark-floor-filtered cells"
   }
 });
 
-// 5. Key UI/export guardrails exist in index.html & server.js
+// 5. Palette & colour mapping validation
+check("Classic palette preserves all 6 rainbow primaries, cyclic wrap, and neutral whites", () => {
+  const palBlock = html.match(
+    /const PALETTE_STOPS = \{[\s\S]*?function applyActivePalette[\s\S]*?\n\}/
+  );
+  assert.ok(palBlock, "Could not locate palette block in index.html");
+  const pCtx = {
+    console, Math, Number, String, Array, Object, Set, Map, RegExp, JSON,
+    localStorage: { getItem: () => null, setItem: () => {} },
+  };
+  vm.createContext(pCtx);
+  const palApi = vm.runInContext(
+    `${palBlock[0]}\n;({ PALETTE_STOPS, CYCLIC_PALETTES, paletteState, getPaletteLut, samplePaletteLut, detectPaletteFrameMode, applyActivePalette });`,
+    pCtx
+  );
+
+  // Full hue rainbow with Classic at 100% mix
+  palApi.paletteState.active = "Classic";
+  palApi.paletteState.mix = 1.0;
+  const primaries = [
+    ["red",     [255, 0, 0]],
+    ["yellow",  [255, 255, 0]],
+    ["green",   [0, 255, 0]],
+    ["cyan",    [0, 255, 255]],
+    ["blue",    [0, 0, 255]],
+    ["magenta", [255, 0, 255]],
+  ];
+  const mode = palApi.detectPaletteFrameMode(primaries.map(([, rgb]) => [...rgb, 1]));
+  assert.equal(mode, "hue", "Rainbow frame must detect 'hue' mode");
+  for (const [label, rgb] of primaries) {
+    const out = palApi.applyActivePalette([...rgb, 1], mode);
+    const dist = Math.hypot(out[0] - rgb[0], out[1] - rgb[1], out[2] - rgb[2]);
+    assert.ok(dist <= 4, `Classic+${label} drifted by ${dist.toFixed(1)} (${out.slice(0, 3).map(Math.round)})`);
+  }
+  // Rose (330°) must sit smoothly between magenta (255,0,255) and red (255,0,0)
+  const rose = palApi.applyActivePalette([255, 0, 128, 1], "hue");
+  assert.ok(rose[0] > 245 && rose[1] < 5 && rose[2] > 110 && rose[2] < 145, `Classic rose wrap off: ${rose}`);
+  // Neutral white stays white
+  const white = palApi.applyActivePalette([255, 255, 255, 1], "hue");
+  assert.ok(white[0] > 250 && white[1] > 250 && white[2] > 250, `Classic tinted white: ${white}`);
+
+  // All 16 palettes: valid RGB bounds, cyclic/ping-pong wrap continuity, smooth low-brightness fade
+  for (const name of Object.keys(palApi.PALETTE_STOPS)) {
+    const lut = palApi.getPaletteLut(name);
+    assert.equal(lut.length, 256, `${name} LUT length`);
+    const isCyclic = palApi.CYCLIC_PALETTES.has(name);
+    if (isCyclic) {
+      const a = palApi.samplePaletteLut(lut, 0.999, true);
+      const b = palApi.samplePaletteLut(lut, 0.001, true);
+      const jump = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      assert.ok(jump < 15, `${name} cyclic wrap jumped by ${jump.toFixed(1)}`);
+    } else {
+      const a = palApi.samplePaletteLut(lut, 0.999, false);
+      const b = palApi.samplePaletteLut(lut, 1.001, false);
+      const jump = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      assert.ok(jump < 5, `${name} ping-pong wrap jumped by ${jump.toFixed(1)}`);
+    }
+
+    palApi.paletteState.active = name;
+    // Smooth fade around old mx=10 cutoff (no hue snap pop)
+    const c9 = palApi.applyActivePalette([9, 0, 0, 1], "value");
+    const c11 = palApi.applyActivePalette([11, 0, 0, 1], "value");
+    const fadeJump = Math.hypot(c11[0] - c9[0], c11[1] - c9[1], c11[2] - c9[2]);
+    assert.ok(fadeJump < 25, `${name} popped across mx=10 boundary (delta=${fadeJump.toFixed(1)})`);
+  }
+
+  // Single-hue pulse (Heartbeat) detects 'value' mode
+  const hbMode = palApi.detectPaletteFrameMode([[20, 0, 0, 1], [120, 0, 0, 1], [255, 0, 0, 1]]);
+  assert.equal(hbMode, "value", "Single-hue pulse must detect 'value' mode");
+});
+
+// 6. Key UI/export guardrails exist in index.html & server.js
 check("index.html wires custom library, Scene TOML timeline, budget chips, firmware rules, and ResizeObserver rAF fix", () => {
   for (const needle of [
     "CUSTOM_EFFECTS_KEY",

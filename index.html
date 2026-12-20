@@ -2482,12 +2482,15 @@ function draw(time) {
     }
 
     const renderKeys = (useKeyboard) => {
+        const keyLayers = new Array(activeLayout.length);
+        const palIndices = [];
         activeLayout.forEach((k, i) => {
             const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
             const ny = (k.y - layoutBounds.minY) / layoutBounds.height;
 
             // Layering: dark/light base -> ambient -> reactive, or active Export preview overlay
             let layer = base;
+            let needsPal = false;
             if (!k.isRound && !k.isAddon && useExpPreview && !useKeyboard) {
                 if (activeExpFmt === 'fx' && expFxSim) {
                     layer = sampleSimulatedPaletteFx(expFxSim.fxName, nx, ny, expFxSim.t, expFxSim.lut, base, i);
@@ -2500,7 +2503,7 @@ function draw(time) {
                     if (ach.shaderFn) { try { layer = over(parseCSSColor(ach.shaderFn(nx, ny, ambT, ach.params)), base); } catch (e) {} }
                 } else if (ach.shaderFn) {
                     try { layer = over(parseCSSColor(ach.shaderFn(nx, ny, ambT, ach.params)), base); } catch (e) {}
-                    if (typeof applyActivePalette === 'function') layer = applyActivePalette(layer);
+                    needsPal = true;
                 }
             } else if (!k.isRound && !k.isAddon && useKeyboard) {
                 layer = kbFitLayer(i, ambTimeMs, base, nx, ny);   // what the keyboard draws
@@ -2510,8 +2513,19 @@ function draw(time) {
                     catch (e) { reportRuntimeError('ambient', e); }
                 }
                 if (rch.enabled && rch.shaderFn) layer = renderReactiveKey(i, k, nx, ny, realT, layer, scale, unit);
-                if (typeof applyActivePalette === 'function') layer = applyActivePalette(layer);
+                needsPal = true;
             }
+            keyLayers[i] = layer;
+            if (needsPal) palIndices.push(i);
+        });
+        if (palIndices.length && typeof applyActivePalette === 'function') {
+            const palMode = typeof detectPaletteFrameMode === 'function'
+                ? detectPaletteFrameMode(palIndices.map((idx) => keyLayers[idx]))
+                : 'auto';
+            palIndices.forEach((idx) => { keyLayers[idx] = applyActivePalette(keyLayers[idx], palMode); });
+        }
+        activeLayout.forEach((k, i) => {
+            const layer = keyLayers[i];
             const color = `rgb(${Math.round(layer[0])}, ${Math.round(layer[1])}, ${Math.round(layer[2])})`;
 
             ctx.save();
@@ -2621,7 +2635,8 @@ function getExportSceneColors(hw) {
     }
     const ach = channels.ambient;
     const black = [0, 0, 0, 1];
-    const rawRgb = [];
+    const preColors = [];
+    const litIndices = [];
     for (let i = 0; i < activeLayout.length; i++) {
         const k = activeLayout[i];
         const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
@@ -2629,10 +2644,17 @@ function getExportSceneColors(hw) {
         let c = black;
         if (!k.isRound && !k.isAddon && ach.shaderFn) {
             try { c = over(parseCSSColor(ach.shaderFn(nx, ny, t, ach.params)), black); } catch (e) {}
-            if (typeof applyActivePalette === 'function') c = applyActivePalette(c);
+            litIndices.push(i);
         }
-        rawRgb.push([0, 1, 2].map(j => Math.round(clamp(c[j], 0, 255))));
+        preColors.push(c);
     }
+    if (litIndices.length && typeof applyActivePalette === 'function') {
+        const palMode = typeof detectPaletteFrameMode === 'function'
+            ? detectPaletteFrameMode(litIndices.map((idx) => preColors[idx]))
+            : 'auto';
+        litIndices.forEach((idx) => { preColors[idx] = applyActivePalette(preColors[idx], palMode); });
+    }
+    const rawRgb = preColors.map((c) => [0, 1, 2].map(j => Math.round(clamp(c[j], 0, 255))));
     const quant = typeof rmkFewerColours === 'function' ? rmkFewerColours(rawRgb, cap).colours : rawRgb;
     const out = quant.map((rgb) => {
         const visible = boardSpec ? rmkVisible(rgb, ceiling) : rgb.some(v => v > 0);
@@ -2650,9 +2672,10 @@ function getExportSceneColors(hw) {
 
 function sampleSimulatedPaletteFx(fxName, nx, ny, t, lut, base, keyIdx) {
     const pick = (u) => {
+        if (!lut) return [0, 220, 140];
+        if (typeof samplePaletteLut === 'function') return samplePaletteLut(lut, u, !!lut.cyclic);
         const wrapped = ((u % 1) + 1) % 1;
-        const c = lut ? lut[Math.round(wrapped * 255)] : [0, 220, 140];
-        return c;
+        return lut[Math.round(wrapped * 255)];
     };
     const mixTo = (c, amt) => {
         const a = clamp(amt, 0, 1);
@@ -2868,6 +2891,8 @@ function renderExportPreview(time) {
     const hasBaked = fmt === 'moergo' && lastBakedFrames.length && lastBakedMeta.hw === hw && lastBakedMeta.keyCount === activeLayout.length;
     const bakedRow = hasBaked ? lastBakedFrames[frameIdx] : null;
 
+    const viewerCols = new Array(activeLayout.length);
+    const viewerPalIdx = [];
     for (let i = 0; i < activeLayout.length; i++) {
         const k = activeLayout[i];
         const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
@@ -2889,7 +2914,7 @@ function renderExportPreview(time) {
                 if (ach.shaderFn) {
                     try { col = over(parseCSSColor(ach.shaderFn(nx, ny, tSec, ach.params)), base); } catch (e) {}
                 }
-                if (typeof applyActivePalette === 'function') col = applyActivePalette(col);
+                viewerPalIdx.push(i);
             } else {
                 // JavaScript export preview: matches exact selected layer (Ambient / Reactive / Both)
                 if ((wMode === 'ambient' || wMode === 'both') && ach.shaderFn && (ambOn || wMode === 'ambient' || wMode === 'both')) {
@@ -2901,9 +2926,20 @@ function renderExportPreview(time) {
                     const one = { dist, age: demoPress.age, dx, dy, down: demoPress.down, releaseAge: demoPress.releaseAge };
                     try { col = over(parseCSSColor(rch.shaderFn(nx, ny, realT, rch.params, { held: dist < unit * 0.6 && demoPress.down, count: 1, unit, nearest: one, presses: [one] })), col); } catch (e) {}
                 }
-                if (typeof applyActivePalette === 'function') col = applyActivePalette(col);
+                viewerPalIdx.push(i);
             }
         }
+        viewerCols[i] = col;
+    }
+    if (viewerPalIdx.length && typeof applyActivePalette === 'function') {
+        const palMode = typeof detectPaletteFrameMode === 'function'
+            ? detectPaletteFrameMode(viewerPalIdx.map((idx) => viewerCols[idx]))
+            : 'auto';
+        viewerPalIdx.forEach((idx) => { viewerCols[idx] = applyActivePalette(viewerCols[idx], palMode); });
+    }
+    for (let i = 0; i < activeLayout.length; i++) {
+        const k = activeLayout[i];
+        const col = viewerCols[i];
         mctx.save();
         mctx.translate(ox + (k.x - layoutBounds.minX) * U, oy + (k.y - layoutBounds.minY) * U);
         if (k.r !== undefined) {
@@ -3355,7 +3391,7 @@ function bakeAnimation(silent = false, btnEl = null) {
     const framesHex = [];
     for (let f = 0; f < totalFrames; f++) {
         let t = f / fps;
-        let frameHex = [];
+        const rawFrame = [];
         for (let i = 0; i < numKeys; i++) {
             const k = activeLayout[i];
             const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
@@ -3363,13 +3399,16 @@ function bakeAnimation(silent = false, btnEl = null) {
             let res = 'rgba(0,0,0,1)';
             try { res = shaderFn(nx, ny, t, channels.ambient.params); } catch(e) {}
             let c = parseCSSColor(res);
-            let mapped = [c[0] * c[3], c[1] * c[3], c[2] * c[3], 1];
-            if (typeof applyActivePalette === 'function') mapped = applyActivePalette(mapped);
+            rawFrame.push([c[0] * c[3], c[1] * c[3], c[2] * c[3], 1]);
+        }
+        const palMode = typeof detectPaletteFrameMode === 'function' ? detectPaletteFrameMode(rawFrame) : 'auto';
+        const frameHex = rawFrame.map((mapped) => {
+            if (typeof applyActivePalette === 'function') mapped = applyActivePalette(mapped, palMode);
             let r = Math.round(clamp(mapped[0], 0, 255));
             let g = Math.round(clamp(mapped[1], 0, 255));
             let b = Math.round(clamp(mapped[2], 0, 255));
-            frameHex.push(((r << 16) | (g << 8) | b).toString(16).padStart(6, '0').toUpperCase());
-        }
+            return ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0').toUpperCase();
+        });
         framesHex.push(frameHex);
     }
 
@@ -3685,16 +3724,20 @@ function kbFitAnalyse(requireOn) {
     if (!ach.shaderFn || !lit.length) return { none: true };
     if (requireOn && !ach.enabled) return { off: true };
     let failed = null;
-    const render = (seconds) => lit.map((o) => {
-        let css = 'transparent';
-        try { css = ach.shaderFn(o.nx, o.ny, seconds, ach.params); } catch (e) { failed = failed || (e && e.message) || String(e); }
-        const rawRgb = kbfColor(css, parseCSSColor);
-        if (typeof applyActivePalette === 'function') {
-            const p = applyActivePalette([rawRgb[0], rawRgb[1], rawRgb[2], 1]);
+    const render = (seconds) => {
+        const rawList = lit.map((o) => {
+            let css = 'transparent';
+            try { css = ach.shaderFn(o.nx, o.ny, seconds, ach.params); } catch (e) { failed = failed || (e && e.message) || String(e); }
+            const rawRgb = kbfColor(css, parseCSSColor);
+            return [rawRgb[0], rawRgb[1], rawRgb[2], 1];
+        });
+        if (typeof applyActivePalette !== 'function') return rawList.map((c) => [c[0], c[1], c[2]]);
+        const palMode = typeof detectPaletteFrameMode === 'function' ? detectPaletteFrameMode(rawList) : 'auto';
+        return rawList.map((c) => {
+            const p = applyActivePalette(c, palMode);
             return [Math.round(clamp(p[0], 0, 255)), Math.round(clamp(p[1], 0, 255)), Math.round(clamp(p[2], 0, 255))];
-        }
-        return rawRgb;
-    });
+        });
+    };
     const sample = Array.from({ length: KBF_SAMPLES }, (_, i) => render((i * KBF_SAMPLE_MS) / 1000));
     if (failed) return { failed };
     const typed = parseFloat(document.getElementById('kbfLoop').value);
@@ -4258,8 +4301,13 @@ const PALETTE_STOPS = {
     'Viridis': ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'],
     'Watermelon': ['#0b4f26', '#2ca54f', '#e8f5e9', '#ff708d', '#e61c46']
 };
+// Hue-wheel palettes that wrap seamlessly from last stop back to first stop.
+const CYCLIC_PALETTES = new Set(['Classic', 'Carnival']);
 const RMK_PALETTE_RAMPS = Object.fromEntries(
-    Object.entries(PALETTE_STOPS).map(([name, stops]) => [name, `linear-gradient(90deg, ${stops.join(', ')})`])
+    Object.entries(PALETTE_STOPS).map(([name, stops]) => {
+        const rampStops = CYCLIC_PALETTES.has(name) ? [...stops, stops[0]] : stops;
+        return [name, `linear-gradient(90deg, ${rampStops.join(', ')})`];
+    })
 );
 
 const DEFAULT_CUSTOM_STOPS = ['#0f172a', '#06b6d4', '#f43f5e'];
@@ -4287,48 +4335,157 @@ function getPaletteLut(name) {
         const v = parseInt(hex.slice(1), 16);
         return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
     });
+    const cyclic = CYCLIC_PALETTES.has(name) && stops.length > 1;
     const lut = new Array(256);
-    for (let i = 0; i < 256; i++) {
-        const pos = (i / 255) * (stops.length - 1);
-        const lo = Math.floor(pos);
-        const hi = Math.min(stops.length - 1, lo + 1);
-        const f = pos - lo;
-        lut[i] = [
-            stops[lo][0] + (stops[hi][0] - stops[lo][0]) * f,
-            stops[lo][1] + (stops[hi][1] - stops[lo][1]) * f,
-            stops[lo][2] + (stops[hi][2] - stops[lo][2]) * f,
-        ];
+    if (cyclic) {
+        // Close the loop across all 256 slots so hue 300°..360° blends smoothly back to stop 0 (e.g. magenta -> red).
+        const n = stops.length;
+        for (let i = 0; i < 256; i++) {
+            const pos = (i / 256) * n;
+            const lo = Math.floor(pos) % n;
+            const hi = (lo + 1) % n;
+            const f = pos - Math.floor(pos);
+            lut[i] = [
+                stops[lo][0] + (stops[hi][0] - stops[lo][0]) * f,
+                stops[lo][1] + (stops[hi][1] - stops[lo][1]) * f,
+                stops[lo][2] + (stops[hi][2] - stops[lo][2]) * f,
+            ];
+        }
+    } else {
+        for (let i = 0; i < 256; i++) {
+            const pos = (i / 255) * (stops.length - 1);
+            const lo = Math.floor(pos);
+            const hi = Math.min(stops.length - 1, lo + 1);
+            const f = pos - lo;
+            lut[i] = [
+                stops[lo][0] + (stops[hi][0] - stops[lo][0]) * f,
+                stops[lo][1] + (stops[hi][1] - stops[lo][1]) * f,
+                stops[lo][2] + (stops[hi][2] - stops[lo][2]) * f,
+            ];
+        }
     }
+    lut.cyclic = cyclic;
     paletteState.luts[name] = lut;
     return lut;
 }
 
+/** Sample a 256-entry palette LUT smoothly. Cyclic palettes wrap 1->0; linear ramps ping-pong 0->1->0 to avoid cliff seams. */
+function samplePaletteLut(lut, u, cyclic) {
+    if (!lut || !lut.length) return [0, 0, 0];
+    if (cyclic) {
+        const w = ((u % 1) + 1) % 1;
+        const pos = w * 256;
+        const lo = Math.floor(pos) & 255;
+        const hi = (lo + 1) & 255;
+        const f = pos - Math.floor(pos);
+        return [
+            lut[lo][0] + (lut[hi][0] - lut[lo][0]) * f,
+            lut[lo][1] + (lut[hi][1] - lut[lo][1]) * f,
+            lut[lo][2] + (lut[hi][2] - lut[lo][2]) * f,
+        ];
+    }
+    // Ping-pong wrap only if u goes outside [0, 1] (used by simulated PaletteFX); clamp for direct 0..1 lookups.
+    const tri = ((u % 2) + 2) % 2;
+    const t = tri <= 1 ? tri : 2 - tri;
+    const pos = t * 255;
+    const lo = Math.floor(pos);
+    const hi = Math.min(255, lo + 1);
+    const f = pos - lo;
+    return [
+        lut[lo][0] + (lut[hi][0] - lut[lo][0]) * f,
+        lut[lo][1] + (lut[hi][1] - lut[lo][1]) * f,
+        lut[lo][2] + (lut[hi][2] - lut[lo][2]) * f,
+    ];
+}
+
+function rgbHueNorm(r, g, b) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const d = mx - mn;
+    if (d <= 0.001) return 0;
+    const h = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? ((b - r) / d + 2) : ((r - g) / d + 4);
+    return h / 6;
+}
+
+/** Detect whether a frame is multi-hue (e.g. Rainbow -> map by hue) or single-hue (e.g. Ocean/Heartbeat -> map by brightness). */
+function detectPaletteFrameMode(rgbaList) {
+    let refHue = -1;
+    let count = 0;
+    for (let i = 0; i < rgbaList.length; i++) {
+        const c = rgbaList[i];
+        if (!c) continue;
+        const r = c[0], g = c[1], b = c[2];
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (mx < 45) continue;
+        const sat = (mx - mn) / mx;
+        if (sat < 0.25) continue;
+        const h = rgbHueNorm(r, g, b);
+        if (refHue < 0) {
+            refHue = h;
+            count = 1;
+        } else {
+            let diff = Math.abs(h - refHue);
+            if (diff > 0.5) diff = 1 - diff;
+            if (diff > 0.11) return 'hue'; // > ~40° hue spread across the board
+            count++;
+        }
+    }
+    return count > 0 ? 'value' : 'value';
+}
+
+function smooth01(edge0, edge1, x) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+}
+
 /** Remap a rendered key RGBA colour through the active live palette (fast, universal for all keyboards). */
-function applyActivePalette(rgba) {
+function applyActivePalette(rgba, mode = 'auto') {
     const name = paletteState.active;
     const mix = paletteState.mix;
     if (!name || mix <= 0.001) return rgba;
     const lut = getPaletteLut(name);
     if (!lut) return rgba;
     const r = rgba[0], g = rgba[1], b = rgba[2];
+    const a = rgba[3] !== undefined ? rgba[3] : 1;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    if (mx < 10) return rgba; // keep unlit keys crisp dark
-    const sat = mx > 0 ? (mx - mn) / mx : 0;
-    let hueNorm = lum;
-    if (sat > 0.12 && mx !== mn) {
-        const d = mx - mn;
-        const h = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? ((b - r) / d + 2) : ((r - g) / d + 4);
-        hueNorm = h / 6;
+    if (mx <= 0.01) return rgba; // pure black stays black
+    const v = mx / 255;
+    const sat = (mx - mn) / mx;
+    const hueNorm = rgbHueNorm(r, g, b);
+    const tSat = smooth01(0.08, 0.30, sat);
+    let pr, pg, pb;
+
+    if (lut.cyclic) {
+        // Cyclic hue-wheel palettes (Classic, Carnival): map full 0..360° hue without luminance distortion
+        // or artificial dimming, and keep low-saturation whites/grays neutral.
+        const p = samplePaletteLut(lut, hueNorm, true);
+        const hr = p[0] * v, hg = p[1] * v, hb = p[2] * v;
+        pr = r + (hr - r) * tSat;
+        pg = g + (hg - g) * tSat;
+        pb = b + (hb - b) * tSat;
+    } else {
+        const useHue = mode === 'hue' || (mode === 'auto' && sat > 0.3 && v > 0.55);
+        if (useHue) {
+            // Ping-pong hue across linear ramp so all stops 0..1 are reachable with no seam cliff at 0°/360°.
+            const uHue = hueNorm <= 0.5 ? hueNorm * 2 : (1 - hueNorm) * 2;
+            const p = samplePaletteLut(lut, uHue, false);
+            const hr = p[0] * v, hg = p[1] * v, hb = p[2] * v;
+            // Smoothly fall back to value ramp for desaturated keys (e.g. white sparkles).
+            const pv = samplePaletteLut(lut, v, false);
+            const vFade = Math.min(1, v / 0.12);
+            const vr = pv[0] * vFade, vg = pv[1] * vFade, vb = pv[2] * vFade;
+            pr = vr + (hr - vr) * tSat;
+            pg = vg + (hg - vg) * tSat;
+            pb = vb + (hb - vb) * tSat;
+        } else {
+            // Single-hue / grayscale intensity effect: map brightness directly along the dark->bright ramp.
+            const p = samplePaletteLut(lut, v, false);
+            const vFade = Math.min(1, v / 0.12); // smooth fade to black with no hard cutoff pop
+            pr = p[0] * vFade;
+            pg = p[1] * vFade;
+            pb = p[2] * vFade;
+        }
     }
-    const u = Math.max(0, Math.min(1, sat > 0.18 ? hueNorm * 0.6 + lum * 0.4 : lum));
-    const p = lut[Math.round(u * 255)];
-    // Preserve key brightness envelope so pulses, ripples, and fades still feel alive.
-    const gain = Math.min(1.25, Math.max(0.28, Math.pow(Math.max(lum, mx / 255 * 0.85), 0.72)));
-    const pr = Math.min(255, p[0] * gain);
-    const pg = Math.min(255, p[1] * gain);
-    const pb = Math.min(255, p[2] * gain);
-    return [r + (pr - r) * mix, g + (pg - g) * mix, b + (pb - b) * mix, rgba[3] !== undefined ? rgba[3] : 1];
+    return [r + (pr - r) * mix, g + (pg - g) * mix, b + (pb - b) * mix, a];
 }
 
 function syncCustomStopInputs() {
@@ -4748,13 +4905,19 @@ function findBestSceneTime(tbl, ach, currentT, hw) {
     candidates.forEach((candT) => {
         if (candT <= 0) return;
         let lit = 0, luma = 0;
+        const frameRaw = [];
         for (let i = 0; i < tbl.length; i++) {
             const k = activeLayout[i];
             const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
             const ny = (k.y - layoutBounds.minY) / layoutBounds.height;
             let c = black;
             try { c = over(parseCSSColor(ach.shaderFn(nx, ny, candT, ach.params)), black); } catch (e) {}
-            if (typeof applyActivePalette === 'function') c = applyActivePalette(c);
+            frameRaw.push(c);
+        }
+        const palMode = typeof detectPaletteFrameMode === 'function' ? detectPaletteFrameMode(frameRaw) : 'auto';
+        for (let i = 0; i < tbl.length; i++) {
+            let c = frameRaw[i];
+            if (typeof applyActivePalette === 'function') c = applyActivePalette(c, palMode);
             const r = Math.round(clamp(c[0], 0, 255));
             const g = Math.round(clamp(c[1], 0, 255));
             const b = Math.round(clamp(c[2], 0, 255));
@@ -4814,13 +4977,19 @@ function updateSceneTimelineUI(hw, tbl, ach, t, litCount) {
             const st = (s / steps) * maxT;
             let lit = 0;
             if (ach && ach.shaderFn) {
+                const frameRaw = [];
                 for (let i = 0; i < tbl.length; i++) {
                     const k = activeLayout[i];
                     const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
                     const ny = (k.y - layoutBounds.minY) / layoutBounds.height;
                     let c = black;
                     try { c = over(parseCSSColor(ach.shaderFn(nx, ny, st, ach.params)), black); } catch (e) {}
-                    if (typeof applyActivePalette === 'function') c = applyActivePalette(c);
+                    frameRaw.push(c);
+                }
+                const palMode = typeof detectPaletteFrameMode === 'function' ? detectPaletteFrameMode(frameRaw) : 'auto';
+                for (let i = 0; i < tbl.length; i++) {
+                    let c = frameRaw[i];
+                    if (typeof applyActivePalette === 'function') c = applyActivePalette(c, palMode);
                     const rgb = [0, 1, 2].map((j) => Math.round(clamp(c[j], 0, 255)));
                     const visible = ceiling !== null ? rmkVisible(rgb, ceiling) : (rgb[0] > 0 || rgb[1] > 0 || rgb[2] > 0);
                     if (visible) lit++;
@@ -5167,12 +5336,18 @@ function rmkGenerate() {
     let litCount = 0;
     let droppedDarkBefore = 0;
     const preQuantCells = [];
-    tbl.forEach(([row, col, led], i) => {
+    const prePaletteRaw = tbl.map((_, i) => {
         const k = activeLayout[i];
         const nx = (k.x - layoutBounds.minX) / layoutBounds.width, ny = (k.y - layoutBounds.minY) / layoutBounds.height;
         let c = black;
         if (ach.shaderFn) { try { c = over(parseCSSColor(ach.shaderFn(nx, ny, t, ach.params)), black); } catch (e) {} }
-        if (typeof applyActivePalette === 'function') c = applyActivePalette(c);
+        return c;
+    });
+    const scenePalMode = typeof detectPaletteFrameMode === 'function' ? detectPaletteFrameMode(prePaletteRaw) : 'auto';
+    tbl.forEach(([row, col, led], i) => {
+        const k = activeLayout[i];
+        let c = prePaletteRaw[i];
+        if (typeof applyActivePalette === 'function') c = applyActivePalette(c, scenePalMode);
         const rgb = [0, 1, 2].map((j) => Math.round(clamp(c[j], 0, 255)));
         const visBefore = rmkVisible(rgb, ceiling);
         if (visBefore) litCount++;
