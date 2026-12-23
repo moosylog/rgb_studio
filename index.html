@@ -405,6 +405,18 @@
         .exp-drawer-inner { border-top: 1px solid var(--border); padding: 9px 10px; display: flex; flex-direction: column; gap: 8px; font: 400 11.5px/1.45 'Inter', sans-serif; color: var(--muted); }
         .exp-drawer-inner code { font: 600 10.5px 'JetBrains Mono', monospace; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; }
         .exp-drawer-inner a { color: var(--accent); }
+        .toml-import-textarea { width: 100%; min-height: 82px; max-height: 180px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px; font: 500 10.5px/1.4 'JetBrains Mono', monospace; }
+        .toml-import-textarea:focus { outline: none; border-color: var(--accent); }
+        .toml-import-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .toml-import-summary { font: 500 11px/1.4 'Inter', sans-serif; color: var(--muted); padding: 6px 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
+        .toml-import-summary.ok { border-color: rgba(0, 230, 118, 0.35); color: var(--text); }
+        .toml-import-summary.warn { border-color: rgba(255, 179, 0, 0.45); background: var(--warn-bg); color: var(--text); }
+        .toml-import-summary.over { border-color: rgba(255, 107, 107, 0.5); background: var(--bad-bg); color: var(--bad); }
+        .hw-verify-list { display: flex; flex-direction: column; gap: 5px; }
+        .hw-verify-list label { display: flex; align-items: flex-start; gap: 7px; font: 500 11px/1.35 'Inter', sans-serif; color: var(--text); cursor: pointer; }
+        .hw-verify-list input[type="checkbox"] { margin-top: 2px; flex-shrink: 0; }
+        .hw-verify-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .hw-verify-status { font: 500 10.5px/1.35 'Inter', sans-serif; color: var(--muted); }
         .exp-field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
         .exp-field-row label { display: inline-flex; align-items: center; gap: 6px; font: 600 11px 'Inter', sans-serif; color: var(--muted); }
         .exp-field-row select, .exp-field-row input[type="number"] { padding: 4px 7px; font-size: 11px; }
@@ -671,85 +683,108 @@
             </div>
             <div class="prompt-pane active" id="guidePane-ambient">
             <h3><span>Ambient Effect — AI Prompt</span><button class="btn-accent btn-xs" onclick="copyPrompt('promptTextAmbient', this)">📋 Copy Prompt</button></h3>
-            <pre id="promptTextAmbient">Act as an expert technical artist. I am building a custom RGB Keyboard Lighting Engine using JavaScript.
-I need you to write a mathematical lighting effect based on my request.
+            <pre id="promptTextAmbient">Act as an expert technical artist writing a lighting effect for RGB Lighting Studio (also compiled for GLIDE4RMK / RMK keyboards).
 
-This is an AMBIENT effect: it plays continuously, driven only by time and key position — it has no idea when keys are pressed.
+This is an AMBIENT effect: it runs continuously from key position and time only — it does not see key presses.
 
-### ⚙️ ENGINE SPECS
-You only need to write the logic for a single keycap, called every frame. You have access to:
-1. `nx` (0.0 left to 1.0 right), `ny` (0.0 top to 1.0 bottom)
-2. `t` (Continuous time in seconds)
-3. `params` (Object containing GUI variables)
-4. `fmod(a,b)` (Use this instead of the % operator for floats)
+### OUTPUT FORMAT (IMPORTANT)
+- Return ONLY the raw JavaScript body inside a single code block — NO prose and NO `function(...) { ... }` wrapper.
+- Start with `// LABEL: Short Name`.
+- Immediately follow with a valid JSON `/*CONFIG ... CONFIG*/` block (double quotes, no trailing commas) exposing `slider`, `color`, and/or `select` controls.
 
-### 🎛️ GUI PARAMETERS (MANDATORY)
-You MUST ALWAYS include a JSON block at the VERY TOP of your code wrapped in `/*CONFIG` and `CONFIG*/` to expose settings to the user.
-Supported types: "slider", "color", "select".
-
-Example:
+Example header:
+// LABEL: Ocean Sweep
 /*CONFIG
 {
-  "speed": { "type": "slider", "min": 0, "max": 10, "value": 2.5, "step": 0.1 },
+  "speed": { "type": "slider", "min": 0.1, "max": 5, "value": 1.2, "step": 0.1 },
   "color": { "type": "color", "value": "#00ffcc" },
-  "direction": { "type": "select", "options": {"Left": 1, "Right": -1}, "value": 1 }
+  "direction": { "type": "select", "options": { "Left to Right": 1, "Right to Left": -1 }, "value": 1 }
 }
 CONFIG*/
 
-### 📜 STRICT RULES
-- Write pure JavaScript. No external libraries.
-- DO NOT use the `**` operator. Use `Math.pow(base, exp)`.
-- DO NOT use the `%` operator. Use `fmod(a, b)`.
-- Write all numbers with a decimal point (e.g., `1.0` instead of `1`) for safe C-transpilation.
-- Use `params.speed` or `params.color` inside your code.
-- End your code by returning a valid CSS color string (e.g., `rgba(r,g,b,a)`, `hsl(h,s,l)`, `rgb(r,g,b)`, or hex), or return 'transparent' to leave the key unlit.
-- Helper functions can be defined at the bottom.
-- This runs on real keyboard LEDs, where even dim values (a few percent lightness or alpha) glow clearly. Avoid low "floor" or halo values: for keys that should be off, return 'transparent' or fully black, and make glows fall to zero quickly (for example `Math.max(0.0, 1.0 - d / width)`).
+### INPUTS AVAILABLE
+Your code runs once per keycap, every frame, with:
+- `nx` — normalized horizontal key position (`0.0` left edge to `1.0` right edge)
+- `ny` — normalized vertical key position (`0.0` top edge to `1.0` bottom edge)
+- `t` — continuous elapsed time in seconds
+- `params` — object holding the current values from your `/*CONFIG*/` block
+- `fmod(a, b)` — float modulo helper (use instead of `%`)
 
-### 🎯 MY REQUEST
+### GLIDE4RMK / FIRMWARE COMPATIBILITY RULES
+- Pure JavaScript only; no external libraries, DOM calls, or `Math.random()`. For repeatable randomness, hash `nx` and `ny` (e.g. `fmod(Math.sin(nx * 12.9898 + ny * 78.233) * 43758.5453, 1.0)`).
+- Do NOT use `**` (use `Math.pow(base, exp)`) or `%` (use `fmod(a, b)`).
+- Write numbers in the code body with a decimal point (e.g. `1.0`, `0.5`). Valid JSON integers/floats are both fine inside `/*CONFIG*/`.
+- Safe `Math` functions: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sqrt`, `pow`, `exp`, `log`, `abs`, `min`, `max`, `floor`, `ceil`, `round`, `trunc`, `sign`.
+- Limits: keep bytecode compact (`≤ 1024` bytes, `≤ 64` variables, `≤ 255` unique numbers, stack depth `32`).
+- Keep variables strictly numeric or boolean (never switch types), never reassign text/string variables, and do not use recursion.
+- End by returning a CSS color string (`hsl(...)`, `hsla(...)`, `rgb(...)`, `rgba(...)`, or `#rrggbb`) or `'transparent'` for unlit keys. Inside returned color strings, only change numbers while the effect runs.
+- Helper functions are optional (non-recursive, single text return only).
+
+### REAL HARDWARE &amp; SCENE SNAPSHOT TIPS
+- After sRGB decode and brightness scaling, low values disappear completely on hardware: **Glove80** (80% / 204 ceiling) drops sRGB `0–6`; **Go60** (40% / 102 ceiling) drops sRGB `0–17`.
+- Avoid faint dim halos or floor values: return `'transparent'` for off keys and fall sharply to zero (e.g. `Math.max(0.0, 1.0 - d / width)`).
+- For firmware that stores per-key lights (`160` cells total, `64` distinct colours shared across layers, `105` right-half limit), keep each key's hue fixed over time and loop cleanly on one exact period (e.g. `t * 6.2831853 / 3.0`).
+
+### MY REQUEST
 I want an ambient effect that looks like: [INSERT EFFECT]</pre>
             </div>
 
             <div class="prompt-pane" id="guidePane-reactive">
             <h3><span>Reactive Effect — AI Prompt</span><button class="btn-accent btn-xs" onclick="copyPrompt('promptTextReactive', this)">📋 Copy Prompt</button></h3>
-            <pre id="promptTextReactive">Act as an expert technical artist. I am building a custom RGB Keyboard Lighting Engine using JavaScript.
-I need you to write a REACTIVE lighting effect: it fires from the physical key(s) the user actually presses, and fades out over time. It runs alongside (or instead of) an Ambient layer.
+            <pre id="promptTextReactive">Act as an expert technical artist writing a keypress-reactive lighting effect for RGB Lighting Studio.
 
-### ⚙️ ENGINE SPECS
-You write the logic for a single keycap, called every frame. You have access to:
-1. `nx` (0.0 left to 1.0 right), `ny` (0.0 top to 1.0 bottom) — this key's own position
-2. `t` (Continuous time in seconds)
-3. `params` (Object containing GUI variables)
-4. `fmod(a,b)` (Use this instead of the % operator for floats)
-5. `reactive` — info about recent key presses (keyboard, mouse or touch), shaped like this:
-   - `reactive.held` — true if THIS exact key is currently held down
-   - `reactive.unit` — the size of ONE key in `dist` units (use it for key-sized thresholds, e.g. `params.thickness * reactive.unit`)
-   - `reactive.nearest` — one active press, relative to this key, or null:
-       { dist, age, dx, dy, down, releaseAge }
-       - dist: distance from this key to the pressed key. dist, dx and dy share ONE scale (1.0 = the keyboard's full width), so rings are true circles
-       - age: seconds since that key was pressed (0 = just now, grows every frame)
-       - dx, dy: signed offset (this key minus the pressed key), for directional effects
-       - down: true while the pressed key is still held
-       - releaseAge: seconds since it was released, or null while still held (use this to fade out AFTER release)
-   - `reactive.presses` / `reactive.count` — only needed for CHORD effects (see below)
+This is a REACTIVE effect: it triggers from keys the user presses (real keyboard, mouse, or touch) and fades out over time. It runs in **Studio only** (GLIDE4RMK custom programs and Scene TOML do not run key-press code yet — do not claim firmware compatibility).
 
-HOW IT RUNS: by default the engine calls your function once per active press and layers the results (newest on top), so fast typing gives overlapping ripples with no extra work. Write your code as if there were exactly ONE press and use `reactive.nearest`.
-For an effect that needs ALL presses at once (lightning between keys, a chord splash), make the first line `// MODE: combined` and read `reactive.presses` (sorted nearest-first).
+### OUTPUT FORMAT (IMPORTANT)
+- Return ONLY the raw JavaScript body inside a single code block — NO prose and NO `function(...) { ... }` wrapper.
+- Start with `// LABEL: Short Name`.
+- Optional directives directly under `// LABEL:` when needed:
+  - `// MODE: combined` — run once per key with all presses in `reactive.presses` (chords, lightning between keys)
+  - `// MAX_AGE: 6` — keep presses alive for N seconds when effects outlive a `duration` slider
+- Immediately follow with a valid JSON `/*CONFIG ... CONFIG*/` block (double quotes, no trailing commas) exposing `slider`, `color`, and/or `select` controls.
 
-### 🎛️ GUI PARAMETERS (MANDATORY)
-Same as ambient — a `/*CONFIG ... CONFIG*/` JSON block at the very top exposing "slider", "color", or "select" controls.
+Example header:
+// LABEL: Soft Key Ripple
+/*CONFIG
+{
+  "duration": { "type": "slider", "min": 0.2, "max": 2.5, "value": 0.9, "step": 0.05 },
+  "speed": { "type": "slider", "min": 0.2, "max": 3.0, "value": 1.2, "step": 0.1 },
+  "color": { "type": "color", "value": "#00eeff" },
+  "style": { "type": "select", "options": { "Ring": 0, "Filled": 1 }, "value": 0 }
+}
+CONFIG*/
 
-### 📜 STRICT RULES
-- Write pure JavaScript. No external libraries.
-- DO NOT use the `**` operator. Use `Math.pow(base, exp)`.
-- DO NOT use the `%` operator. Use `fmod(a, b)`.
-- Always guard against `reactive.nearest` being null before using it, and return 'transparent' when there's nothing to show — this lets the layer underneath (Ambient, or the dark background) show through.
-- If the effect can outlive your `duration`-style sliders, add a line like `// MAX_AGE: 6` (seconds) so the engine remembers presses long enough.
-- Use `age` to fade the effect out over a duration you expose as a `params` slider (e.g. `params.duration`).
-- End your code by returning a valid CSS color string, or 'transparent'.
-- Helper functions can be defined at the bottom.
+### INPUTS AVAILABLE
+Your code runs per keycap, every frame, with:
+- `nx`, `ny` — this key's normalized position (`0.0` left/top to `1.0` right/bottom)
+- `t` — continuous elapsed time in seconds
+- `params` — object holding the current values from your `/*CONFIG*/` block
+- `fmod(a, b)` — float modulo helper (use instead of `%`)
+- `reactive` — active press state:
+  - `reactive.held` — `true` if THIS exact key is currently held down
+  - `reactive.unit` — size of one key in `dist` units (for key-sized thresholds, e.g. `params.thickness * reactive.unit`)
+  - `reactive.nearest` — one active press relative to this key, or `null`:
+    `{ dist, age, dx, dy, down, releaseAge }`
+    - `dist`: circular distance from this key to the pressed key (`1.0` = full keyboard width)
+    - `age`: seconds since press
+    - `dx`, `dy`: signed offset (this key minus pressed key) for directional effects
+    - `down`: `true` while still held
+    - `releaseAge`: seconds since release, or `null` while held (always check `releaseAge !== null`)
+  - `reactive.presses` / `reactive.count` — all active presses sorted nearest-first (use with `// MODE: combined`)
 
-### 🎯 MY REQUEST
+By default (without `// MODE: combined`), the engine runs your code once per active press and layers the results newest-on-top, so fast typing overlaps automatically.
+
+### STRICT RULES
+- Pure JavaScript only; no external libraries, DOM calls, or `Math.random()`. Use a deterministic hash of `nx`/`ny` when scattering effects.
+- Do NOT use `**` (use `Math.pow(base, exp)`) or `%` (use `fmod(a, b)`).
+- Always guard `if (!reactive.nearest) return 'transparent';` (or `if (!reactive.count) return 'transparent';` in `combined` mode).
+- Return `'transparent'` whenever nothing should light up so the Ambient layer or dark background shows through cleanly.
+- Fade out smoothly over a `params.duration` (or `releaseDuration`) slider; check `p.releaseAge !== null` before subtracting/comparing it.
+- Keep faint dim halos out (cut cleanly to `'transparent'` below ~`0.02` alpha).
+- End by returning a valid CSS color string (`hsla(...)`, `rgba(...)`, `hsl(...)`, `rgb(...)`, or `#rrggbb`) or `'transparent'`.
+- Helper functions may be defined at the bottom.
+
+### MY REQUEST
 I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</pre>
             </div>
         </div>
@@ -1146,6 +1181,37 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                                         <div class="scene-repeat-row" id="rmkRepeatLayers" aria-label="Repeat scene on layers"></div>
                                         <div class="scene-policy-hint" id="scenePolicyNote">
                                             Scenes are per-layer. Under default <code>effective-only</code>, holding another layer hides layer 0. To compose layers: <code>moergo-control lighting scene-policy active-stack</code>
+                                        </div>
+                                    </div>
+                                </details>
+                                <details class="exp-drawer" id="tomlImportDrawer">
+                                    <summary>Import existing TOML &amp; check pool</summary>
+                                    <div class="exp-drawer-inner">
+                                        <textarea id="tomlImportInput" class="toml-import-textarea" spellcheck="false" placeholder="Paste or load a full config/glove80.toml or config/go60.toml file" oninput="onTomlImportInput()"></textarea>
+                                        <div class="toml-import-actions">
+                                            <button type="button" class="btn-soft btn-xs" id="tomlImportFileBtn" onclick="triggerTomlImportFile()">Load .toml file</button>
+                                            <input type="file" id="tomlImportFile" accept=".toml,text/plain" hidden onchange="handleTomlImportFile(event)">
+                                            <button type="button" class="btn-soft btn-xs" id="tomlImportApplyBtn" onclick="applyImportedTomlToBudgets()" disabled>Apply other layers to budgets</button>
+                                            <button type="button" class="btn-soft btn-xs" id="tomlImportFxBtn" onclick="applyImportedTomlFx()" disabled>Sync PaletteFX</button>
+                                            <button type="button" class="btn-soft btn-xs" id="tomlImportClearBtn" onclick="clearImportedToml()" disabled>Clear</button>
+                                        </div>
+                                        <div class="toml-import-summary" id="tomlImportResult" role="status" aria-live="polite">Paste or load an existing TOML config to count scene + conditional cells, shared colours, right-half load, layer names, duplicates, and collisions.</div>
+                                    </div>
+                                </details>
+                                <details class="exp-drawer" id="hwVerifyDrawer">
+                                    <summary>Hardware check (Glove80 / Go60)</summary>
+                                    <div class="exp-drawer-inner">
+                                        <div class="hw-verify-status">Not yet measured on physical hardware in Studio. Copy a diagnostic Scene TOML snippet to verify on your board:</div>
+                                        <div class="hw-verify-actions">
+                                            <button type="button" class="btn-soft btn-xs" id="hwTestFloorBtn" onclick="copyHwTestPattern('floor', this)">Copy floor ramp</button>
+                                            <button type="button" class="btn-soft btn-xs" id="hwTestMirrorBtn" onclick="copyHwTestPattern('mirror', this)">Copy half/mirror check</button>
+                                        </div>
+                                        <div class="hw-verify-status" id="hwVerifyStatus" role="status" aria-live="polite"></div>
+                                        <div class="hw-verify-list">
+                                            <label><input type="checkbox" id="hwCheckGloveFloor" onchange="saveHwVerifyState()"> Glove80 floor (sRGB 7) &amp; ceiling (80% / 204) verified</label>
+                                            <label><input type="checkbox" id="hwCheckGoFloor" onchange="saveHwVerifyState()"> Go60 floor (sRGB 18) &amp; ceiling (40% / 102) verified</label>
+                                            <label><input type="checkbox" id="hwCheckGoMirror" onchange="saveHwVerifyState()"> Go60 right-half mirrored LED layout confirmed</label>
+                                            <label><input type="checkbox" id="hwCheckCrosshair" checked onchange="saveHwVerifyState()"> Crosshair canonical defaults confirmed with firmware (go60-glide4rmk.toml matches [0, 90, 11, 170, 1, 0, 173])</label>
                                         </div>
                                     </div>
                                 </details>
@@ -1851,6 +1917,7 @@ function init() {
     updateRmkGroupHint();
     updateZmkPaletteNotice();
     if (typeof loadExportPrefs === 'function') loadExportPrefs();
+    if (typeof loadHwVerifyState === 'function') loadHwVerifyState();
     if (typeof applyLayerFallback === 'function') applyLayerFallback();
     updateLayerClarityUI();
     updateBoardGatingUI();
@@ -3729,23 +3796,39 @@ const rmkDutyToSrgb = (duty) => {
 };
 const rmkBoardPreviewRgb = (rgb, ceiling) => rgb.map((v) => rmkDutyToSrgb(rmkDuty(v, ceiling)));
 const rmkLayerRepeatState = { hw: '', extra: new Set() };
+let importedLayerMeta = { hw: '', layerNames: null, magicLayer: null, wakeLayers: null, policy: null };
+function getEffectiveBoardSpec(hw) {
+    const base = RMK_BOARD[hw];
+    if (!base) return null;
+    if (importedLayerMeta.hw === hw && (importedLayerMeta.layerNames || importedLayerMeta.magicLayer !== null || importedLayerMeta.wakeLayers)) {
+        return {
+            ...base,
+            layerNames: importedLayerMeta.layerNames || base.layerNames,
+            magicLayer: importedLayerMeta.magicLayer !== null ? importedLayerMeta.magicLayer : base.magicLayer,
+            wakeLayers: importedLayerMeta.wakeLayers || base.wakeLayers,
+        };
+    }
+    return base;
+}
 function rmkLayerLabel(hw, n) {
-    const spec = RMK_BOARD[hw];
+    const spec = getEffectiveBoardSpec(hw);
     const name = spec && spec.layerNames ? spec.layerNames[n] : null;
     return name ? `${n} (${name})` : `${n}`;
 }
 function syncRmkLayerControls(hw) {
-    const spec = RMK_BOARD[hw];
+    const spec = getEffectiveBoardSpec(hw);
     const sel = document.getElementById('rmk-layer');
     const rep = document.getElementById('rmkRepeatLayers');
     if (!spec || !sel) return;
-    if (sel.dataset.board !== hw || !sel.options.length) {
+    const namesSig = JSON.stringify(spec.layerNames || {});
+    if (sel.dataset.board !== hw || sel.dataset.namesSig !== namesSig || !sel.options.length) {
         const prev = clamp(parseInt(sel.value, 10) || 0, 0, spec.layers - 1);
         sel.innerHTML = Array.from({ length: spec.layers }, (_, i) =>
             `<option value="${i}">${rmkLayerLabel(hw, i)}</option>`
         ).join('');
         sel.value = String(prev);
         sel.dataset.board = hw;
+        sel.dataset.namesSig = namesSig;
     }
     if (rmkLayerRepeatState.hw !== hw) {
         rmkLayerRepeatState.hw = hw;
@@ -3753,11 +3836,11 @@ function syncRmkLayerControls(hw) {
     }
     const primary = clamp(parseInt(sel.value, 10) || 0, 0, spec.layers - 1);
     if (rep) {
-        const namedKeys = Object.keys(spec.layerNames).map(Number);
+        const namedKeys = Object.keys(spec.layerNames).map(Number).sort((a, b) => a - b);
         rep.innerHTML = '<span>Repeat on:</span>' + namedKeys.map(n => {
             const isPrimary = n === primary;
             const checked = isPrimary || rmkLayerRepeatState.extra.has(n);
-            return `<label class="scene-repeat-chip${checked ? ' checked' : ''}"><input type="checkbox" ${checked ? 'checked' : ''} ${isPrimary ? 'disabled' : ''} onchange="toggleRepeatLayer(${n}, this.checked)">${n}: ${spec.layerNames[n]}</label>`;
+            return `<label class="scene-repeat-chip${checked ? ' checked' : ''}"><input type="checkbox" ${checked ? 'checked' : ''} ${isPrimary ? 'disabled' : ''} onchange="toggleRepeatLayer(${n}, this.checked)">${n}: ${escapeHtmlText(spec.layerNames[n])}</label>`;
         }).join('');
     }
 }
@@ -4655,13 +4738,15 @@ const RMK_PARAM_RANGES = {
     Keyfall: { 'Gravity': [0, 3] },
 };
 const RMK_FX_MAP = {
-    reactive: { rmkCrosshair: ['Crosshair', 'same params'], rmkComet: ['Comet', 'same params'], rmkKeyfall: ['Keyfall', 'same params'], rowColumnCross: ['Crosshair', 'close'], sparkTrail: ['Comet', 'close'], keyFlash: ['Reactive', 'approximate'], globalFlashPulse: ['Reactive', 'approximate'],
+    reactive: { rmkCrosshair: ['Crosshair', 'same params'], rmkComet: ['Comet', 'same params'], rmkKeyfall: ['Keyfall', 'same params'],
+        rmkRipple: ['Ripple', 'look-alike'], rmkShockwave: ['Shockwave', 'look-alike'], rmkReactive: ['Reactive', 'look-alike'],
+        rowColumnCross: ['Crosshair', 'close'], sparkTrail: ['Comet', 'close'], keyFlash: ['Reactive', 'approximate'], globalFlashPulse: ['Reactive', 'approximate'],
         pulseHold: ['Reactive', 'approximate'], heatMapGlow: ['Reactive', 'approximate'], colorSplashChord: ['Reactive', 'approximate'], confettiScatter: ['Reactive', 'loose'],
         rippleBurst: ['Ripple', 'guess'], neighborCascade: ['Ripple', 'guess'], shockwaveBounce: ['Shockwave', 'guess'], bigBangExplosion: ['Shockwave', 'guess'],
         implosionPull: ['Vortex', 'guess'], chainLightning: ['Comet', 'loose'], windGust: ['Comet', 'loose'], starSpikes: ['Crosshair', 'loose'],
         shatterCrack: ['Crosshair', 'loose'], emberDebris: ['Keyfall', 'loose'] },
     ambient: {
-        rmkRain: ['Rain', 'same params'], ripple: ['Ripple', 'guess'], nebula: ['Vortex', 'guess'],
+        rmkRain: ['Rain', 'same params'], rmkVortex: ['Vortex', 'look-alike'], ripple: ['Ripple', 'guess'], nebula: ['Vortex', 'guess'],
         starry: ['Sparkle', 'close'], aurora: ['Flow', 'guess'], ocean: ['Flow', 'loose'],
         rainbowFast: ['Gradient', 'close'], rainbowSlick: ['Flow', 'close'], worm: ['Flow', 'loose'],
         heartbeat: ['Shockwave', 'approximate'], fire: ['Sparkle', 'approximate'], eqBands: ['Flow', 'loose'],
@@ -4670,9 +4755,7 @@ const RMK_FX_MAP = {
         energyBeam: ['Tracer', 'approximate'], needleH: ['Tracer', 'close'], needleV: ['Tracer', 'close']
     }
 };
-// NOTE (firmware report F3): Crosshair's compiled row in moergo-rmk lighting.rs is [0, 90, 11, 170, 1, 0, 173].
-// Parameter names/defaults below come from moergo-config TOMLs; confirm canonical source with the firmware owner
-// before changing existing preset defaults.
+// Confirmed against go60-glide4rmk.toml and moergo-rmk lighting.rs: [0, 90, 11, 170, 1, 0, 173].
 function rmkParams(fx, p) {
     const raw = rmkRawParams(fx, p), ranges = RMK_PARAM_RANGES[fx];
     if (!raw || !ranges) return raw;
@@ -4683,7 +4766,7 @@ function rmkRawParams(fx, p) {
     const h = hueSrc === null ? null : clamp(Math.round(hueSrc / 360 * 255), 0, 255);
     const dur = p.duration !== undefined ? clamp(Math.round(p.duration * 100), 1, 255) : null;
     const v = (k, d) => p[k] !== undefined ? p[k] : d;
-    if (fx === 'Crosshair') return { 'Arm hue': v('armHue', h ?? 172), 'Arm width': v('armWidth', 8), 'Crosses': v('crosses', 4), 'Duration x10ms': dur ?? 16, 'Key hue': v('keyHue', 16), 'Motion': v('motion', 0), 'Pulse width': v('pulseWidth', 56) };
+    if (fx === 'Crosshair') return { 'Arm hue': v('armHue', h ?? 0), 'Arm width': v('armWidth', 11), 'Crosses': v('crosses', 1), 'Duration x10ms': dur ?? 90, 'Key hue': v('keyHue', 173), 'Motion': v('motion', 0), 'Pulse width': v('pulseWidth', 170) };
     if (fx === 'Comet') return { 'Lag x10ms': v('lag', 32), 'Distance pace': v('distancePace', 200), 'Momentum': v('momentum', 168), 'Trail x10ms': v('trail', 20), 'Head size': v('headSize', 14), 'Linger x10ms': v('linger', 80) };
     if (fx === 'Rain') return { 'Drops': v('drops', 6), 'Rain hue': v('rainHue', h ?? 172), 'Spawn x10ms': v('spawn', 30), 'Trail': v('trail', 128), 'Width': v('width', 14) };
     if (fx === 'Keyfall') return { 'Gravity': v('gravity', 0) };
@@ -4875,15 +4958,17 @@ function updateSceneTimelineUI(hw, tbl, ach, t, litCount) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 }
-function updateSceneBudgetChips(cellsCount, rawColours, finalColours, colourLimit, rightCells, wasCapped, otherColours = 0, sharedColours = finalColours) {
+function updateSceneBudgetChips(cellsCount, rawColours, finalColours, colourLimit, rightCells, wasCapped, otherColours = 0, sharedColours = finalColours, otherCells = 0, otherRightCells = 0) {
     const setChip = (id, label, value, status) => {
         const el = document.getElementById(id);
         if (!el) return;
         el.className = 'scene-budget-chip' + (status ? ' ' + status : '');
         el.innerHTML = `<span>${label}</span><b>${value}</b>`;
     };
-    const cStatus = cellsCount > RMK_CELL_LIMIT ? 'over' : cellsCount >= Math.round(RMK_CELL_LIMIT * 0.65) ? 'warn' : '';
-    setChip('sceneBudgetCells', 'Cells', `${cellsCount} / ${RMK_CELL_LIMIT}`, cStatus);
+    const totalCells = cellsCount + otherCells;
+    const cStatus = totalCells > RMK_CELL_LIMIT ? 'over' : totalCells >= Math.round(RMK_CELL_LIMIT * 0.65) ? 'warn' : '';
+    const cVal = otherCells > 0 ? `${cellsCount}+${otherCells} = ${totalCells}/${RMK_CELL_LIMIT}` : `${cellsCount} / ${RMK_CELL_LIMIT}`;
+    setChip('sceneBudgetCells', 'Cells', cVal, cStatus);
     const colStatus = sharedColours > RMK_LIGHT_LIMIT
         ? 'over'
         : (rawColours > RMK_LIGHT_LIMIT || sharedColours >= Math.round(RMK_LIGHT_LIMIT * 0.8))
@@ -4895,8 +4980,532 @@ function updateSceneBudgetChips(cellsCount, rawColours, finalColours, colourLimi
             ? `${rawColours} → ${finalColours}/${colourLimit}`
             : `${finalColours} / ${RMK_LIGHT_LIMIT}`;
     setChip('sceneBudgetColours', 'Colours', colVal, colStatus);
-    const rStatus = rightCells > RMK_RIGHT_LIMIT ? 'over' : rightCells >= Math.round(RMK_RIGHT_LIMIT * 0.65) ? 'warn' : '';
-    setChip('sceneBudgetRight', 'Right half', `${rightCells} / ${RMK_RIGHT_LIMIT}`, rStatus);
+    const totalRight = rightCells + otherRightCells;
+    const rStatus = totalRight > RMK_RIGHT_LIMIT ? 'over' : totalRight >= Math.round(RMK_RIGHT_LIMIT * 0.65) ? 'warn' : '';
+    const rVal = otherRightCells > 0 ? `${rightCells}+${otherRightCells} = ${totalRight}/${RMK_RIGHT_LIMIT}` : `${rightCells} / ${RMK_RIGHT_LIMIT}`;
+    setChip('sceneBudgetRight', 'Right half', rVal, rStatus);
+}
+
+// --- Scene TOML import & pool checker ---
+let importedSceneParsed = null;
+function stripTomlComment(line) {
+    let quote = null;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (quote) {
+            if (ch === '\\') { i++; continue; }
+            if (ch === quote) quote = null;
+        } else if (ch === '"' || ch === "'") {
+            quote = ch;
+        } else if (ch === '#') {
+            return line.slice(0, i);
+        }
+    }
+    return line;
+}
+function parseExistingSceneToml(text, hw) {
+    const spec = (typeof RMK_BOARD !== 'undefined' && RMK_BOARD[hw]) ? RMK_BOARD[hw] : null;
+    const maxLayers = spec ? spec.layers : 16;
+    const tbl = (typeof RMK_LEDS !== 'undefined' && RMK_LEDS[hw]) ? RMK_LEDS[hw] : null;
+    const maxLeds = tbl ? tbl.length : (hw === 'go60' ? 60 : hw === 'glove80' ? 80 : 160);
+    const half = Math.floor(maxLeds / 2);
+    const entries = [];
+    const duplicates = [];
+    const invalid = [];
+    const seen = new Set();
+    const conditionalEntries = [];
+    const layerNames = {};
+    const lighting = { brightness: null, outputMode: null, scenePolicy: null, wakeLayers: null };
+    const effects = { effect: null, overlay: null, palette: null, value: null, speed: null };
+    const recordEntry = (rawLayer, rawLed, rawColor, lineNum) => {
+        const layer = Number(rawLayer);
+        const led = Number(rawLed);
+        const color = typeof rawColor === 'string' ? rawColor.trim().toLowerCase() : '';
+        const okLayer = Number.isInteger(layer) && layer >= 0 && layer < maxLayers;
+        const okLed = Number.isInteger(led) && led >= 0 && led < maxLeds;
+        const okColor = /^#[0-9a-f]{6}$/.test(color);
+        if (!okLayer || !okLed || !okColor) {
+            const reasons = [];
+            if (!okLayer) reasons.push(`layer ${rawLayer}`);
+            if (!okLed) reasons.push(`led ${rawLed}`);
+            if (!okColor) reasons.push(`color "${rawColor}"`);
+            invalid.push({ line: lineNum, reason: reasons.join(', ') });
+            return;
+        }
+        const key = `${layer}:${led}`;
+        if (seen.has(key)) duplicates.push({ layer, led, color, line: lineNum });
+        else seen.add(key);
+        entries.push({ layer, led, color, line: lineNum });
+    };
+
+    const lines = String(text || '').split(/\r?\n/);
+    let curSection = '';
+    let curBlock = null;
+    let curCond = null;
+    let curLayer = null;
+    let layerAutoIdx = 0;
+    let inInlineScene = false;
+    let inlineBuf = '';
+    let inlineStartLine = 1;
+    let inWakeArray = false;
+    let wakeBuf = '';
+    const flushBlock = () => {
+        if (!curBlock) return;
+        const { layer, led, color, line } = curBlock;
+        if (layer !== undefined || led !== undefined || color !== undefined) {
+            recordEntry(layer ?? 'missing', led ?? 'missing', color ?? '', line);
+        }
+        curBlock = null;
+    };
+    const flushCond = () => {
+        if (!curCond) return;
+        const led = Number(curCond.led);
+        const color = typeof curCond.color === 'string' ? curCond.color.trim().toLowerCase() : '';
+        if (Number.isInteger(led) && led >= 0 && led < maxLeds && /^#[0-9a-f]{6}$/.test(color)) {
+            conditionalEntries.push({ led, color, layer: curCond.layer !== undefined ? Number(curCond.layer) : null, line: curCond.line });
+        }
+        curCond = null;
+    };
+    const flushLayer = () => {
+        if (!curLayer) return;
+        const idNum = curLayer.id ? (curLayer.id.match(/(\d+)$/) ? Number(curLayer.id.match(/(\d+)$/)[1]) : null) : null;
+        const idxNum = Number.isInteger(idNum) ? idNum : curLayer.autoIdx;
+        if (curLayer.name && idxNum >= 0 && idxNum < maxLayers) layerNames[idxNum] = curLayer.name;
+        curLayer = null;
+    };
+    const parseWakeArray = (buf) => {
+        const nums = [...String(buf).matchAll(/\d+/g)].map(m => Number(m[0])).filter(n => n >= 0 && n < maxLayers);
+        lighting.wakeLayers = nums;
+    };
+    const parseInlineItems = (buf, baseLine) => {
+        const objRe = /\{([^}]*)\}/g;
+        let m;
+        while ((m = objRe.exec(buf))) {
+            const body = m[1];
+            const lm = body.match(/\blayer\s*=\s*(-?\d+)/);
+            const em = body.match(/\bled\s*=\s*(-?\d+)/);
+            const cm = body.match(/\bcolor\s*=\s*["']([^"']*)["']/);
+            recordEntry(lm ? lm[1] : 'missing', em ? em[1] : 'missing', cm ? cm[1] : '', baseLine);
+        }
+    };
+
+    for (let idx = 0; idx < lines.length; idx++) {
+        const clean = stripTomlComment(lines[idx]).trim();
+        if (!clean) continue;
+        if (inInlineScene) {
+            const endIdx = clean.indexOf(']');
+            if (endIdx >= 0) {
+                inlineBuf += ' ' + clean.slice(0, endIdx);
+                parseInlineItems(inlineBuf, inlineStartLine);
+                inInlineScene = false;
+                inlineBuf = '';
+            } else {
+                inlineBuf += ' ' + clean;
+            }
+            continue;
+        }
+        if (inWakeArray) {
+            const endIdx = clean.indexOf(']');
+            if (endIdx >= 0) {
+                wakeBuf += ' ' + clean.slice(0, endIdx);
+                parseWakeArray(wakeBuf);
+                inWakeArray = false;
+                wakeBuf = '';
+            } else {
+                wakeBuf += ' ' + clean;
+            }
+            continue;
+        }
+        if (/^\[\[lighting\.scene\]\]$/i.test(clean)) {
+            flushBlock(); flushCond(); flushLayer();
+            curSection = 'lighting.scene';
+            curBlock = { line: idx + 1 };
+            continue;
+        }
+        if (/^\[\[lighting\.conditional_scene\]\]$/i.test(clean)) {
+            flushBlock(); flushCond(); flushLayer();
+            curSection = 'lighting.conditional_scene';
+            curCond = { line: idx + 1 };
+            continue;
+        }
+        if (/^\[lighting\.conditional_scene\.layer\]$/i.test(clean)) {
+            curSection = 'lighting.conditional_scene.layer';
+            continue;
+        }
+        if (/^\[lighting\.conditional_scene\./i.test(clean)) {
+            curSection = 'lighting.conditional_scene.sub';
+            continue;
+        }
+        if (/^\[\[layer\]\]$/i.test(clean)) {
+            flushBlock(); flushCond(); flushLayer();
+            curSection = 'layer';
+            curLayer = { autoIdx: layerAutoIdx++ };
+            continue;
+        }
+        if (/^\[lighting\]$/i.test(clean)) {
+            flushBlock(); flushCond(); flushLayer();
+            curSection = 'lighting';
+            continue;
+        }
+        if (/^\[lighting\.effects\]$/i.test(clean)) {
+            flushBlock(); flushCond(); flushLayer();
+            curSection = 'lighting.effects';
+            continue;
+        }
+        if (/^\[.*\]$/.test(clean)) {
+            flushBlock(); flushCond(); flushLayer();
+            curSection = clean.slice(1, -1).trim().toLowerCase();
+            continue;
+        }
+        const inlineStart = clean.match(/^scene\s*=\s*\[(.*)$/);
+        if (inlineStart) {
+            flushBlock();
+            const rest = inlineStart[1];
+            const endIdx = rest.indexOf(']');
+            if (endIdx >= 0) {
+                parseInlineItems(rest.slice(0, endIdx), idx + 1);
+            } else {
+                inInlineScene = true;
+                inlineStartLine = idx + 1;
+                inlineBuf = rest;
+            }
+            continue;
+        }
+        if (curSection === 'lighting.scene' && curBlock) {
+            const lm = clean.match(/^layer\s*=\s*(-?\d+)/);
+            if (lm) { curBlock.layer = lm[1]; continue; }
+            const em = clean.match(/^led\s*=\s*(-?\d+)/);
+            if (em) { curBlock.led = em[1]; continue; }
+            const cm = clean.match(/^color\s*=\s*["']([^"']*)["']/);
+            if (cm) { curBlock.color = cm[1]; continue; }
+        } else if (curSection === 'lighting.conditional_scene' && curCond) {
+            const em = clean.match(/^led\s*=\s*(-?\d+)/);
+            if (em) { curCond.led = em[1]; continue; }
+            const cm = clean.match(/^color\s*=\s*["']([^"']*)["']/);
+            if (cm) { curCond.color = cm[1]; continue; }
+        } else if (curSection === 'lighting.conditional_scene.layer' && curCond) {
+            const lm = clean.match(/^layer\s*=\s*(-?\d+)/);
+            if (lm) { curCond.layer = lm[1]; continue; }
+        } else if (curSection === 'layer' && curLayer) {
+            const idm = clean.match(/^id\s*=\s*["']([^"']*)["']/);
+            if (idm) { curLayer.id = idm[1]; continue; }
+            const nm = clean.match(/^name\s*=\s*["']([^"']*)["']/);
+            if (nm) { curLayer.name = nm[1]; continue; }
+        } else if (curSection === 'lighting') {
+            const bm = clean.match(/^brightness\s*=\s*(\d+)/);
+            if (bm) { lighting.brightness = Number(bm[1]); continue; }
+            const om = clean.match(/^output_mode\s*=\s*["']([^"']*)["']/);
+            if (om) { lighting.outputMode = om[1]; continue; }
+            const spm = clean.match(/^scene_policy\s*=\s*["']([^"']*)["']/);
+            if (spm) { lighting.scenePolicy = spm[1]; continue; }
+            const wm = clean.match(/^wake_layers\s*=\s*\[(.*)$/);
+            if (wm) {
+                const rest = wm[1];
+                const endIdx = rest.indexOf(']');
+                if (endIdx >= 0) parseWakeArray(rest.slice(0, endIdx));
+                else { inWakeArray = true; wakeBuf = rest; }
+                continue;
+            }
+        } else if (curSection === 'lighting.effects') {
+            const efm = clean.match(/^effect\s*=\s*["']([^"']*)["']/);
+            if (efm) { effects.effect = efm[1]; continue; }
+            const ovm = clean.match(/^(?:overlay|overlay_effect)\s*=\s*["']([^"']*)["']/);
+            if (ovm) { effects.overlay = ovm[1]; continue; }
+            const pm = clean.match(/^palette\s*=\s*["']([^"']*)["']/);
+            if (pm) { effects.palette = pm[1]; continue; }
+            const vm = clean.match(/^value\s*=\s*(\d+)/);
+            if (vm) { effects.value = Number(vm[1]); continue; }
+            const sm = clean.match(/^speed\s*=\s*(\d+)/);
+            if (sm) { effects.speed = Number(sm[1]); continue; }
+        }
+    }
+    flushBlock(); flushCond(); flushLayer();
+
+    const perLayer = {};
+    const colourSet = new Set();
+    let rightCells = 0;
+    for (const e of entries) {
+        perLayer[e.layer] = (perLayer[e.layer] || 0) + 1;
+        colourSet.add(e.color);
+        if (e.led >= half) rightCells++;
+    }
+    const condColourSet = new Set();
+    let condRightCells = 0;
+    for (const c of conditionalEntries) {
+        condColourSet.add(c.color);
+        if (c.led >= half) condRightCells++;
+    }
+    const allColours = new Set([...colourSet, ...condColourSet]);
+    let magicLayer = null;
+    for (const [idxStr, nm] of Object.entries(layerNames)) {
+        if (/^magic$/i.test(String(nm).trim())) { magicLayer = Number(idxStr); break; }
+    }
+    return {
+        hw,
+        entries,
+        conditionalEntries,
+        duplicates,
+        invalid,
+        perLayer,
+        totalCells: entries.length,
+        rightCells,
+        uniqueColours: colourSet.size,
+        colours: colourSet,
+        condCount: conditionalEntries.length,
+        condRightCells,
+        condUniqueColours: condColourSet.size,
+        allUniqueColours: allColours.size,
+        layerNames,
+        magicLayer,
+        lighting,
+        effects,
+    };
+}
+function getOtherLayerStats(parsed, targetLayers) {
+    if (!parsed || (!parsed.entries.length && !(parsed.condCount > 0))) return { otherCells: 0, otherRightCells: 0, otherColours: 0 };
+    const tgt = new Set(targetLayers || []);
+    const hw = parsed.hw;
+    const tbl = (typeof RMK_LEDS !== 'undefined' && RMK_LEDS[hw]) ? RMK_LEDS[hw] : null;
+    const half = Math.floor((tbl ? tbl.length : (hw === 'go60' ? 60 : 80)) / 2);
+    const cols = new Set();
+    let otherCells = 0, otherRightCells = 0;
+    for (const e of parsed.entries) {
+        if (tgt.has(e.layer)) continue;
+        otherCells++;
+        if (e.led >= half) otherRightCells++;
+        cols.add(e.color);
+    }
+    for (const c of (parsed.conditionalEntries || [])) {
+        cols.add(c.color);
+    }
+    return { otherCells, otherRightCells, otherColours: cols.size };
+}
+function checkTomlAgainstExport(parsed, exportCells) {
+    if (!parsed || !parsed.entries.length || !Array.isArray(exportCells) || !exportCells.length) return [];
+    const existing = new Map();
+    for (const e of parsed.entries) existing.set(`${e.layer}:${e.led}`, e.color);
+    const collisions = [];
+    for (const c of exportCells) {
+        const key = `${c.layer}:${c.led}`;
+        if (existing.has(key)) collisions.push({ layer: c.layer, led: c.led, existingColor: existing.get(key), exportColor: c.hex });
+    }
+    return collisions;
+}
+function triggerTomlImportFile() {
+    const fi = document.getElementById('tomlImportFile');
+    if (fi) fi.click();
+}
+function handleTomlImportFile(ev) {
+    const file = ev && ev.target && ev.target.files ? ev.target.files[0] : null;
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        const input = document.getElementById('tomlImportInput');
+        if (input) input.value = String(reader.result || '');
+        const drawer = document.getElementById('tomlImportDrawer');
+        if (drawer) drawer.open = true;
+        rmkGenerate();
+    };
+    reader.readAsText(file);
+    ev.target.value = '';
+}
+function onTomlImportInput() {
+    rmkGenerate();
+}
+function applyImportedTomlFx() {
+    if (!importedSceneParsed || !importedSceneParsed.effects) return;
+    const ef = importedSceneParsed.effects;
+    const fxEl = document.getElementById('rmk-fx');
+    const ovEl = document.getElementById('rmk-overlay');
+    const palEl = document.getElementById('rmk-palette');
+    const spEl = document.getElementById('rmk-speed');
+    if (fxEl && ef.effect && RMK_EFFECTS.includes(ef.effect)) fxEl.value = ef.effect;
+    if (ovEl && ef.overlay && RMK_EFFECTS.includes(ef.overlay)) ovEl.value = ef.overlay;
+    if (palEl && ef.palette && RMK_PALETTES.includes(ef.palette)) {
+        palEl.value = ef.palette;
+        if (typeof setLivePalette === 'function') setLivePalette(ef.palette);
+    }
+    if (spEl && typeof ef.speed === 'number') spEl.value = String(clamp(ef.speed, 0, 255));
+    pickExportFormat('fx');
+    rmkGenerate();
+}
+function applyImportedTomlToBudgets() {
+    const hw = document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '';
+    const input = document.getElementById('tomlImportInput');
+    if (!input || !hw || !RMK_BOARD[hw]) return;
+    const parsed = parseExistingSceneToml(input.value, hw);
+    const targetLayers = getSelectedSceneLayers(hw);
+    const other = getOtherLayerStats(parsed, targetLayers);
+    const colOtherEl = document.getElementById('rmk-colours-other');
+    if (colOtherEl) colOtherEl.value = String(clamp(other.otherColours, 0, RMK_LIGHT_LIMIT));
+    const fitOtherEl = document.getElementById('fitCellsOther');
+    if (fitOtherEl) fitOtherEl.value = String(clamp(other.otherCells, 0, RMK_CELL_LIMIT));
+    rmkGenerate();
+}
+function clearImportedToml() {
+    const input = document.getElementById('tomlImportInput');
+    if (input) input.value = '';
+    importedSceneParsed = null;
+    importedLayerMeta = { hw: '', layerNames: null, magicLayer: null, wakeLayers: null, policy: null };
+    const colOtherEl = document.getElementById('rmk-colours-other');
+    if (colOtherEl) colOtherEl.value = '0';
+    const fitOtherEl = document.getElementById('fitCellsOther');
+    if (fitOtherEl) fitOtherEl.value = '0';
+    const hw = document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '';
+    if (hw && RMK_BOARD[hw]) syncRmkLayerControls(hw);
+    rmkGenerate();
+}
+function updateTomlImportReport(hw, targetLayers, exportCells) {
+    const input = document.getElementById('tomlImportInput');
+    const out = document.getElementById('tomlImportResult');
+    const applyBtn = document.getElementById('tomlImportApplyBtn');
+    const fxBtn = document.getElementById('tomlImportFxBtn');
+    const clearBtn = document.getElementById('tomlImportClearBtn');
+    const raw = input ? input.value.trim() : '';
+    if (!raw) {
+        importedSceneParsed = null;
+        if (importedLayerMeta.hw) {
+            importedLayerMeta = { hw: '', layerNames: null, magicLayer: null, wakeLayers: null, policy: null };
+            syncRmkLayerControls(hw);
+        }
+        if (applyBtn) applyBtn.disabled = true;
+        if (fxBtn) fxBtn.disabled = true;
+        if (clearBtn) clearBtn.disabled = true;
+        if (out) {
+            out.className = 'toml-import-summary';
+            out.textContent = 'Paste or load an existing TOML config to count scene + conditional cells, shared colours, right-half load, layer names, duplicates, and collisions.';
+        }
+        return { otherCells: 0, otherRightCells: 0, otherColours: 0 };
+    }
+    const parsed = parseExistingSceneToml(raw, hw);
+    importedSceneParsed = parsed;
+    const hasLayerNames = Object.keys(parsed.layerNames).length > 0;
+    const nextMeta = {
+        hw,
+        layerNames: hasLayerNames ? parsed.layerNames : null,
+        magicLayer: parsed.magicLayer,
+        wakeLayers: parsed.lighting.wakeLayers,
+        policy: parsed.lighting.scenePolicy,
+    };
+    const metaChanged = JSON.stringify(importedLayerMeta) !== JSON.stringify(nextMeta);
+    importedLayerMeta = nextMeta;
+    if (metaChanged) syncRmkLayerControls(hw);
+    if (applyBtn) applyBtn.disabled = parsed.totalCells === 0 && parsed.condCount === 0;
+    if (fxBtn) fxBtn.disabled = !(parsed.effects && (parsed.effects.effect || parsed.effects.overlay || parsed.effects.palette));
+    if (clearBtn) clearBtn.disabled = false;
+    const collisions = checkTomlAgainstExport(parsed, exportCells);
+    const other = getOtherLayerStats(parsed, targetLayers);
+    const layerBreakdown = Object.entries(parsed.perLayer).sort((a, b) => Number(a[0]) - Number(b[0])).map(([l, n]) => `L${l}:${n}`).join(' ');
+    const parts = [];
+    if (parsed.totalCells > 0) {
+        parts.push(`Scene: ${parsed.totalCells}/${RMK_CELL_LIMIT} cells (${parsed.uniqueColours} colours, ${parsed.rightCells} right-half) across ${layerBreakdown}.`);
+        parts.push(`Other layers: ${other.otherCells} cells, ${other.otherColours} colours (incl. conditional), ${other.otherRightCells} right-half.`);
+    } else {
+        parts.push('No valid [[lighting.scene]] or inline scene = [...] entries found.');
+    }
+    if (parsed.condCount > 0) {
+        const combined = parsed.totalCells + parsed.condCount;
+        parts.push(`Conditional rules: ${parsed.condCount} (${parsed.condRightCells} right-half, ${parsed.allUniqueColours} total unique colours with scene; ${combined} scene+conditional entries).`);
+    }
+    if (hasLayerNames) {
+        const lNote = parsed.magicLayer !== null ? ` Magic detected on layer ${parsed.magicLayer}.` : '';
+        parts.push(`Synced ${Object.keys(parsed.layerNames).length} layer names.${lNote}`);
+    }
+    if (parsed.lighting.scenePolicy || (parsed.lighting.wakeLayers && parsed.lighting.wakeLayers.length)) {
+        const metaBits = [];
+        if (parsed.lighting.scenePolicy) metaBits.push(`policy=${parsed.lighting.scenePolicy}`);
+        if (parsed.lighting.wakeLayers) metaBits.push(`wake=[${parsed.lighting.wakeLayers.join(',')}]`);
+        if (parsed.lighting.brightness !== null) metaBits.push(`brightness=${parsed.lighting.brightness}`);
+        if (parsed.lighting.outputMode) metaBits.push(`output=${parsed.lighting.outputMode}`);
+        parts.push(`[lighting]: ${metaBits.join(', ')}.`);
+    }
+    if (parsed.effects && (parsed.effects.effect || parsed.effects.overlay || parsed.effects.palette)) {
+        const fxBits = [
+            parsed.effects.effect || '—',
+            parsed.effects.overlay ? `+ ${parsed.effects.overlay}` : null,
+            parsed.effects.palette ? `· ${parsed.effects.palette}` : null,
+            parsed.effects.speed !== null ? `· speed ${parsed.effects.speed}` : null,
+        ].filter(Boolean);
+        parts.push(`[lighting.effects]: ${fxBits.join(' ')}.`);
+    }
+    if (parsed.duplicates.length) {
+        const sample = parsed.duplicates.slice(0, 4).map(d => `L${d.layer}:LED${d.led}`).join(', ');
+        parts.push(`Duplicates inside pasted TOML (${parsed.duplicates.length}): ${sample}${parsed.duplicates.length > 4 ? '…' : ''} — firmware refuses duplicate scene cells.`);
+    }
+    if (parsed.invalid.length) {
+        const sample = parsed.invalid.slice(0, 3).map(e => `line ${e.line} (${e.reason})`).join(', ');
+        parts.push(`Invalid entries (${parsed.invalid.length}): ${sample}.`);
+    }
+    if (collisions.length) {
+        const sample = collisions.slice(0, 4).map(c => `L${c.layer}:LED${c.led}`).join(', ');
+        parts.push(`Collisions with current export (${collisions.length}): ${sample}${collisions.length > 4 ? '…' : ''} — remove those cells before pasting.`);
+    }
+    if (out) {
+        const severe = parsed.duplicates.length > 0 || parsed.invalid.length > 0 || parsed.totalCells > RMK_CELL_LIMIT || parsed.allUniqueColours > RMK_LIGHT_LIMIT;
+        out.className = 'toml-import-summary ' + (severe ? 'over' : collisions.length ? 'warn' : (parsed.totalCells > 0 || parsed.condCount > 0) ? 'ok' : '');
+        out.textContent = parts.join(' ');
+    }
+    return other;
+}
+
+// --- Hardware verification diagnostic TOML patterns & checklist ---
+const HW_VERIFY_KEY = 'rgbstudio.hwVerify.v1';
+const HW_VERIFY_IDS = ['hwCheckGloveFloor', 'hwCheckGoFloor', 'hwCheckGoMirror', 'hwCheckCrosshair'];
+function loadHwVerifyState() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(HW_VERIFY_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+    HW_VERIFY_IDS.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && typeof saved[id] === 'boolean') el.checked = saved[id];
+    });
+}
+function saveHwVerifyState() {
+    const state = {};
+    HW_VERIFY_IDS.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) state[id] = !!el.checked;
+    });
+    try { localStorage.setItem(HW_VERIFY_KEY, JSON.stringify(state)); } catch (e) {}
+}
+function buildHwTestSceneToml(hw, kind, layer = 0) {
+    const spec = (typeof RMK_BOARD !== 'undefined' && RMK_BOARD[hw]) ? RMK_BOARD[hw] : null;
+    const total = (typeof RMK_LEDS !== 'undefined' && RMK_LEDS[hw]) ? RMK_LEDS[hw].length : (hw === 'go60' ? 60 : 80);
+    const half = Math.floor(total / 2);
+    const board = hw === 'glove80' ? 'Glove80' : 'Go60';
+    const safeLayer = clamp(Math.round(Number(layer) || 0), 0, spec ? spec.layers - 1 : 15);
+    const hexOf = (v) => '#' + [v, v, v].map(n => clamp(n, 0, 255).toString(16).padStart(2, '0')).join('');
+    if (kind === 'mirror') {
+        const cells = [
+            { led: 0, color: '#ff0000', note: 'left start (red)' },
+            { led: half - 1, color: '#00ff00', note: 'left end (green)' },
+            { led: half, color: '#0066ff', note: 'right start (blue)' },
+            { led: total - 1, color: '#ffffff', note: 'right end (white)' },
+        ];
+        return `# ${board} half/mirror diagnostic (layer ${safeLayer})\n`
+            + `# Expected: LED 0 red & LED ${half - 1} green on LEFT half; LED ${half} blue & LED ${total - 1} white on RIGHT half.\n`
+            + cells.map(c => `\n[[lighting.scene]]\nlayer = ${safeLayer}\nled = ${c.led}  # ${c.note}\ncolor = "${c.color}"\neffect = "solid"`).join('\n') + '\n';
+    }
+    const levels = [4, 6, 7, 8, 12, 16, 17, 18, 24, 32, 64, 128, 255];
+    const expectedFloor = spec ? spec.floor : 7;
+    return `# ${board} dark-floor & ceiling ramp (layer ${safeLayer})\n`
+        + `# Expected dark floor: sRGB >= ${expectedFloor} visible (${levels.map((v, i) => `LED ${i}=${v}`).join(', ')}).\n`
+        + levels.map((v, i) => `\n[[lighting.scene]]\nlayer = ${safeLayer}\nled = ${i}  # sRGB ${v}${v < expectedFloor ? ' (expect dark)' : ' (expect lit)'}\ncolor = "${hexOf(v)}"\neffect = "solid"`).join('\n') + '\n';
+}
+function copyHwTestPattern(kind, btn) {
+    const hw = document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '';
+    const status = document.getElementById('hwVerifyStatus');
+    if (!RMK_BOARD[hw]) {
+        if (status) status.textContent = 'Select Glove80 or Go60 to copy a hardware diagnostic pattern.';
+        return;
+    }
+    const layer = parseInt(document.getElementById('rmk-layer') ? document.getElementById('rmk-layer').value : '0', 10) || 0;
+    const toml = buildHwTestSceneToml(hw, kind, layer);
+    copyTextToClipboard(toml, btn, { okLabel: 'Copied' });
+    if (status) {
+        status.textContent = kind === 'mirror'
+            ? `Copied half/mirror check for ${hw === 'glove80' ? 'Glove80' : 'Go60'} layer ${layer}.`
+            : `Copied dark-floor ramp (sRGB 4–255) for ${hw === 'glove80' ? 'Glove80' : 'Go60'} layer ${layer}.`;
+    }
 }
 function jumpToBestSceneTime(tVal) {
     const tEl = document.getElementById('rmk-t');
@@ -5229,7 +5838,7 @@ function rmkGenerate() {
         return;
     }
     const board = hw === 'glove80' ? 'Glove80' : 'Go60';
-    const boardSpec = RMK_BOARD[hw];
+    const boardSpec = getEffectiveBoardSpec(hw);
     const ceiling = boardSpec ? boardSpec.ceiling : 255;
     syncRmkLayerControls(hw);
 
@@ -5284,13 +5893,18 @@ function rmkGenerate() {
     const totalRightCells = perLayerRight * targetLayers.length;
     const colours = new Set(cells.map((cell) => cell.hex)).size;
     const sharedColours = colours + otherColours;
+    const outCellsPreview = [];
+    targetLayers.forEach(lyr => {
+        cells.forEach(c => outCellsPreview.push({ ...c, layer: lyr }));
+    });
+    const importedOther = updateTomlImportReport(hw, targetLayers, outCellsPreview);
     updateSceneTimelineUI(hw, tbl, ach, t, litCount);
-    updateSceneBudgetChips(totalCells, rawColours, colours, colourLimit, totalRightCells, fewer.step > 1, otherColours, sharedColours);
+    updateSceneBudgetChips(totalCells, rawColours, colours, colourLimit, totalRightCells, fewer.step > 1, otherColours, sharedColours, importedOther.otherCells, importedOther.otherRightCells);
     const hasMagic = boardSpec && targetLayers.includes(boardSpec.magicLayer);
     const magicNote = document.getElementById('sceneMagicNote');
     if (magicNote) {
         if (hasMagic) {
-            const wakeHint = boardSpec.wakeLayers && boardSpec.wakeLayers.includes(boardSpec.magicLayer) ? ' It is also a wake layer on Go60.' : '';
+            const wakeHint = boardSpec.wakeLayers && boardSpec.wakeLayers.includes(boardSpec.magicLayer) ? ` It is also in wake_layers ([${boardSpec.wakeLayers.join(', ')}]).` : '';
             magicNote.innerHTML = `<span>Target includes <b>layer ${boardSpec.magicLayer} (Magic)</b>, where firmware drives status lighting.${wakeHint}</span>`;
             magicNote.hidden = false;
         } else {
@@ -5349,11 +5963,11 @@ function rmkGenerate() {
         out += `# Cells: ${totalCells}/${RMK_CELL_LIMIT} across all layers` + (sci.over ? ' (OVER LIMIT)' : '') + `\n`;
         out += `# Colours: ${colours}/${RMK_LIGHT_LIMIT}` + (otherColours > 0 ? ` + ${otherColours} other = ${sharedColours}/${RMK_LIGHT_LIMIT}${sharedColours > RMK_LIGHT_LIMIT ? ' (OVER LIMIT)' : ''}` : '') + (fewer.step > 1 ? ` (capped from ${rawColours} to ${colourLimit})` : '') + ` · Right half: ${totalRightCells}/${RMK_RIGHT_LIMIT}${totalRightCells > RMK_RIGHT_LIMIT ? ' (OVER LIMIT)' : ''}\n`;
     }
-    if (inline) out += 'scene = [\n' + outCells.map(c => `  { layer = ${c.layer}, led = ${c.led}, color = "${c.hex}" },  # ${c.label}${c.invisible ? ' (invisible: below dark floor)' : ''}`).join('\n') + '\n]\n';
-    else out += outCells.map(c => `\n[[lighting.scene]]\nlayer = ${c.layer}\nled = ${c.led}  # ${c.label}${c.invisible ? ' (invisible: below dark floor)' : ''}\ncolor = "${c.hex}"`).join('\n') + '\n';
+    if (inline) out += 'scene = [\n' + outCells.map(c => `  { layer = ${c.layer}, led = ${c.led}, color = "${c.hex}", effect = "solid" },  # ${c.label}${c.invisible ? ' (invisible: below dark floor)' : ''}`).join('\n') + '\n]\n';
+    else out += outCells.map(c => `\n[[lighting.scene]]\nlayer = ${c.layer}\nled = ${c.led}  # ${c.label}${c.invisible ? ' (invisible: below dark floor)' : ''}\ncolor = "${c.hex}"\neffect = "solid"`).join('\n') + '\n';
     rmkSetOut('rmkSceneCode', 'rmkSceneHighlight', out);
 
-    // ---- PaletteFX (Ambient-first; honestly handles custom code + optional overlay_effect) ----
+    // ---- PaletteFX (Ambient-first; honestly handles custom code + optional overlay) ----
     const fxSrcEl = document.getElementById('rmk-fxsrc');
     const chName = (fxSrcEl && fxSrcEl.value === 'reactive') ? 'reactive' : 'ambient';
     const isCustom = isChannelCustomCode(chName);
@@ -5406,7 +6020,7 @@ function rmkGenerate() {
         }
         fxOut += `\n[lighting.effects]\neffect = "${fx}"\n`;
         if (overlayFx) {
-            fxOut += `overlay_effect = "${overlayFx}"  # Verify pair compatibility with just diff\n`;
+            fxOut += `overlay = "${overlayFx}"\n`;
         }
         fxOut += `palette = "${document.getElementById('rmk-palette').value.replace(/"/g, '')}"\nvalue = 255\nspeed = ${clamp(parseInt(document.getElementById('rmk-speed').value) || 0, 0, 255)}\n`;
         if (!isCustom) {

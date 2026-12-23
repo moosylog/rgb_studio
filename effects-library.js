@@ -114,7 +114,23 @@ const d = head - ny;
 if (d < 0.0 || d > tl) return 'transparent';
 const l = 8.0 + 47.0 * (1.0 - d / tl) + 30.0 * Math.max(0.0, 1.0 - d / (params.width / 200.0));
 const hue = params.rainHue * 360.0 / 255.0;
-return \`hsl(\${hue}, 100%, \${Math.min(100.0, l)}%)\`;`
+return \`hsl(\${hue}, 100%, \${Math.min(100.0, l)}%)\`;`,
+
+    rmkVortex: `// LABEL: 🌀 RMK Vortex
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.2, "max": 4.0, "value": 1.2, "step": 0.1},
+ "swirl": {"type": "slider", "min": 0.5, "max": 6.0, "value": 2.5, "step": 0.1},
+ "hueOffset": {"type": "slider", "min": 0, "max": 360, "value": 210, "step": 5}}
+CONFIG*/
+const dx = nx - 0.5;
+const dy = ny - 0.5;
+const dist = Math.sqrt(dx * dx + dy * dy);
+const angle = Math.atan2(dy, dx);
+const spin = (angle + Math.PI) / (Math.PI * 2.0) + dist * params.swirl - t * params.speed * 0.25;
+const arm = 0.5 + 0.5 * Math.sin(spin * Math.PI * 4.0);
+const hue = fmod(params.hueOffset + spin * 180.0 + 360.0, 360.0);
+const light = Math.min(60.0, Math.max(0.0, arm * arm * (1.0 - dist * 0.35) * 58.0));
+return \`hsl(\${hue}, 100%, \${light}%)\`;`
 };
 
 // --- REACTIVE PRESETS (new — fire from the key(s) you actually press) ---
@@ -622,5 +638,65 @@ const behind = 3.0 * p.age * p.age * u - along;
 if (behind < 0.0 || behind > 3.0 * u) return 'transparent';
 const a = (1.0 - behind / (3.0 * u)) * Math.max(0.0, 1.0 - p.age / 3.0);
 if (a < 0.02) return 'transparent';
-return 'hsla(' + (30 + 20 * behind / u) + ',100%,55%,' + a + ')';`
+return 'hsla(' + (30 + 20 * behind / u) + ',100%,55%,' + a + ')';`,
+
+    rmkRipple: `// LABEL: 💧 RMK Ripple
+// MAX_AGE: 3
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.2, "max": 2.0, "value": 0.8, "step": 0.05},
+ "duration": {"type": "slider", "min": 0.3, "max": 2.5, "value": 1.1, "step": 0.05},
+ "ringWidth": {"type": "slider", "min": 0.03, "max": 0.25, "value": 0.09, "step": 0.01},
+ "hue": {"type": "slider", "min": 0, "max": 360, "value": 195, "step": 5}}
+CONFIG*/
+if (!reactive.nearest) return 'transparent';
+const p = reactive.nearest;
+if (p.age > params.duration) return 'transparent';
+const prog = p.age / params.duration;
+const radius = p.age * params.speed;
+const edge = Math.abs(p.dist - radius);
+const wave = Math.max(0.0, 1.0 - edge / params.ringWidth);
+const a = wave * wave * (1.0 - prog);
+if (a < 0.02) return 'transparent';
+return \`hsla(\${fmod(params.hue + prog * 35.0, 360.0)}, 100%, \${50.0 + wave * 18.0}%, \${a})\`;`,
+
+    rmkShockwave: `// LABEL: 〰️ RMK Shockwave
+// MAX_AGE: 3
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.5, "max": 3.0, "value": 1.5, "step": 0.1},
+ "duration": {"type": "slider", "min": 0.2, "max": 2.0, "value": 0.75, "step": 0.05},
+ "thickness": {"type": "slider", "min": 0.04, "max": 0.35, "value": 0.16, "step": 0.01},
+ "hue": {"type": "slider", "min": 0, "max": 360, "value": 28, "step": 5}}
+CONFIG*/
+if (!reactive.nearest) return 'transparent';
+const p = reactive.nearest;
+if (p.age > params.duration) return 'transparent';
+const prog = p.age / params.duration;
+const front = p.age * params.speed;
+const delta = front - p.dist;
+if (delta < -params.thickness * 0.4 || delta > params.thickness) return 'transparent';
+const shape = delta >= 0.0 ? (1.0 - delta / params.thickness) : (1.0 + delta / (params.thickness * 0.4));
+const a = Math.max(0.0, shape) * (1.0 - prog * prog);
+if (a < 0.02) return 'transparent';
+const light = 50.0 + Math.pow(Math.max(0.0, shape), 3.0) * 35.0;
+return \`hsla(\${fmod(params.hue + (1.0 - shape) * 20.0, 360.0)}, 100%, \${light}%, \${a})\`;`,
+
+    rmkReactive: `// LABEL: ⚡ RMK Reactive
+// MAX_AGE: 3
+/*CONFIG
+{"duration": {"type": "slider", "min": 0.1, "max": 2.5, "value": 0.65, "step": 0.05},
+ "spread": {"type": "slider", "min": 0.0, "max": 0.5, "value": 0.14, "step": 0.02},
+ "hue": {"type": "slider", "min": 0, "max": 360, "value": 160, "step": 5}}
+CONFIG*/
+if (!reactive.nearest) return 'transparent';
+const p = reactive.nearest;
+let fade = 0.0;
+if (p.down) fade = 1.0;
+else if (p.releaseAge !== null && p.releaseAge < params.duration) fade = 1.0 - (p.releaseAge / params.duration);
+else if (p.age < params.duration && p.releaseAge === null) fade = 1.0 - (p.age / params.duration);
+else return 'transparent';
+const own = p.dist < reactive.unit * 0.35;
+const halo = params.spread > 0.001 ? Math.max(0.0, 1.0 - p.dist / params.spread) * 0.55 : 0.0;
+const a = fade * (own ? 1.0 : halo);
+if (a < 0.02) return 'transparent';
+return \`hsla(\${params.hue}, 100%, \${own ? 62.0 : 50.0}%, \${a})\`;`
 };

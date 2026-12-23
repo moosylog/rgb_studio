@@ -315,9 +315,340 @@ check("index.html wires custom library, Scene TOML timeline, budget chips, firmw
     "EXPORT_PREFS_KEY",
     "loadExportPrefs",
     "saveExportPrefs",
+    "tomlImportDrawer",
+    "tomlImportInput",
+    "parseExistingSceneToml",
+    "applyImportedTomlToBudgets",
+    "hwVerifyDrawer",
+    "buildHwTestSceneToml",
+    "copyHwTestPattern",
+    "HW_VERIFY_KEY",
   ]) {
     assert.ok(html.includes(needle), `Missing expected hook: ${needle}`);
   }
+});
+
+check("rmkVortex compiles to valid firmware bytecode <= 1024 bytes and all 12 RMK_EFFECTS have preset mappings", () => {
+  const vortex = AMBIENT_PRESETS.rmkVortex;
+  assert.ok(vortex, "Missing AMBIENT_PRESETS.rmkVortex");
+  const parsed = GlideProgram.parseStudioEffect(vortex);
+  assert.ok(!("error" in parsed), `rmkVortex parse failed: ${parsed.error}`);
+  const compiled = GlideProgram.compileStudioProgram(parsed, GlideProgram.defaultParams(parsed), { loopMs: 4000 });
+  assert.ok(!("error" in compiled), `rmkVortex compile failed: ${compiled.error}`);
+  assert.ok(compiled.bytes.length <= 1024, `rmkVortex too large: ${compiled.bytes.length}`);
+  const validated = GlideProgram.validateStudioProgram(compiled.bytes);
+  assert.ok(!("error" in validated), `rmkVortex validation failed: ${validated.error}`);
+
+  for (const rxKey of ["rmkRipple", "rmkShockwave", "rmkReactive"]) {
+    assert.ok(REACTIVE_PRESETS[rxKey], `Missing REACTIVE_PRESETS.${rxKey}`);
+  }
+
+  const rmkEffectsMatch = html.match(/const RMK_EFFECTS = \[[\s\S]*?\];/);
+  const rmkMapMatch = html.match(/const RMK_FX_MAP = \{[\s\S]*?\n\};/);
+  assert.ok(rmkEffectsMatch && rmkMapMatch, "Could not locate RMK_EFFECTS or RMK_FX_MAP");
+  const { RMK_EFFECTS, RMK_FX_MAP } = vm.runInNewContext(`${rmkEffectsMatch[0]}\n${rmkMapMatch[0]}\n;({ RMK_EFFECTS, RMK_FX_MAP });`);
+  assert.equal(RMK_EFFECTS.length, 12, `Expected 12 RMK_EFFECTS, got ${RMK_EFFECTS.length}`);
+  const mappedEffects = new Set([
+    ...Object.values(RMK_FX_MAP.ambient).map((v) => v[0]),
+    ...Object.values(RMK_FX_MAP.reactive).map((v) => v[0]),
+  ]);
+  for (const fx of RMK_EFFECTS) {
+    assert.ok(mappedEffects.has(fx), `RMK effect "${fx}" has no preset mapping in RMK_FX_MAP`);
+  }
+});
+
+check("Scene TOML import parser counts cells, colours, right-half, duplicates, invalid rows, and collisions", () => {
+  const fnBlock = html.match(/function stripTomlComment\(line\)[\s\S]*?function checkTomlAgainstExport[\s\S]*?\n\}/);
+  assert.ok(fnBlock, "Could not locate Scene TOML import functions");
+  const ctx = {
+    RMK_BOARD: { go60: { layers: 16 }, glove80: { layers: 16 } },
+    RMK_LEDS,
+    Math, Number, String, Array, Object, Set, Map, RegExp,
+  };
+  vm.createContext(ctx);
+  const api = vm.runInContext(
+    `${fnBlock[0]}\n;({ stripTomlComment, parseExistingSceneToml, getOtherLayerStats, checkTomlAgainstExport });`,
+    ctx
+  );
+
+  // Strip comments without corrupting quoted hex colors
+  assert.equal(api.stripTomlComment('color = "#ff00aa"  # neon pink').trim(), 'color = "#ff00aa"');
+
+  const sampleToml = `
+# Existing Glove80 config
+[[lighting.scene]]
+layer = 0
+led = 5  # left
+color = "#112233"
+
+[[lighting.scene]]
+layer = 0
+led = 5
+color = "#445566"
+
+[[lighting.scene]]
+layer = 1
+led = 45  # right half on Glove80
+color = "#112233"
+
+[[lighting.scene]]
+layer = 16
+led = 2
+color = "#abcdef"
+
+[lighting.effects]
+effect = "Flow"
+
+scene = [
+  { layer = 2, led = 60, color = "#AABBCC" },  # uppercase hex
+  { layer = 2, led = 99, color = "#00ff00" },  # invalid led
+]
+`;
+  const parsed = api.parseExistingSceneToml(sampleToml, "glove80");
+  assert.equal(parsed.totalCells, 4, "Expected 4 valid parsed cells (including duplicate entry)");
+  assert.equal(parsed.duplicates.length, 1, "Expected 1 duplicate L0:LED5");
+  assert.equal(parsed.duplicates[0].layer, 0);
+  assert.equal(parsed.duplicates[0].led, 5);
+  assert.equal(parsed.invalid.length, 2, "Expected 2 invalid entries (layer 16, led 99)");
+  assert.equal(parsed.rightCells, 2, "Expected 2 right-half cells (LED 45, LED 60)");
+  assert.equal(parsed.uniqueColours, 3, "Expected 3 unique lowercase hex colours");
+
+  const other = api.getOtherLayerStats(parsed, [0]);
+  assert.equal(other.otherCells, 2, "Excluding layer 0 leaves L1 + L2");
+  assert.equal(other.otherRightCells, 2);
+  assert.equal(other.otherColours, 2, "#112233 and #aabbcc");
+
+  const collisions = api.checkTomlAgainstExport(parsed, [
+    { layer: 0, led: 5, hex: "#ffffff" },
+    { layer: 0, led: 6, hex: "#ffffff" },
+  ]);
+  assert.equal(collisions.length, 1);
+  assert.equal(collisions[0].led, 5);
+});
+
+check("attached go60-glide4rmk TOML parses accurately and matches overlay, solid, and Crosshair fixes", () => {
+  const realTomlPath = "public/assets/aistudio/go60-glide4rmk__4__03a37bb6.toml";
+  if (!fs.existsSync(realTomlPath)) return;
+  const realToml = fs.readFileSync(realTomlPath, "utf8");
+  const fnBlock = html.match(/function stripTomlComment\(line\)[\s\S]*?function checkTomlAgainstExport[\s\S]*?\n\}/);
+  assert.ok(fnBlock, "Could not locate Scene TOML import functions");
+  const ctx = {
+    RMK_BOARD: { go60: { layers: 16 }, glove80: { layers: 16 } },
+    RMK_LEDS,
+    Math, Number, String, Array, Object, Set, Map, RegExp,
+  };
+  vm.createContext(ctx);
+  const api = vm.runInContext(`${fnBlock[0]}\n;({ parseExistingSceneToml, getOtherLayerStats });`, ctx);
+  const parsed = api.parseExistingSceneToml(realToml, "go60");
+  assert.equal(parsed.totalCells, 115);
+  assert.equal(parsed.rightCells, 40);
+  assert.equal(parsed.uniqueColours, 8);
+  assert.deepEqual({ ...parsed.perLayer }, { 4: 39, 5: 48, 8: 28 });
+  assert.equal(parsed.duplicates.length, 0);
+  assert.equal(parsed.invalid.length, 0);
+  assert.equal(parsed.condCount, 47);
+  assert.equal(parsed.condRightCells, 0);
+  assert.equal(parsed.allUniqueColours, 15);
+  assert.equal(Object.keys(parsed.layerNames).length, 9);
+  assert.equal(parsed.magicLayer, 8);
+  assert.deepEqual([...parsed.lighting.wakeLayers], [0, 8]);
+  assert.equal(parsed.lighting.scenePolicy, "active-stack");
+  assert.equal(parsed.lighting.brightness, 167);
+  assert.equal(parsed.lighting.outputMode, "always-off");
+  assert.equal(parsed.effects.effect, "Gradient");
+  assert.equal(parsed.effects.overlay, "Shockwave");
+  assert.equal(parsed.effects.palette, "Carnival");
+  assert.equal(parsed.effects.value, 182);
+  assert.equal(parsed.effects.speed, 33);
+
+  // Confirm exporter emits overlay= (not overlay_effect=), effect="solid", and confirmed Crosshair defaults
+  assert.match(html, /fxOut \+= `overlay = "\$\{overlayFx\}"\\n`;/);
+  assert.ok(!html.includes('overlay_effect = "'), "Exporter should emit overlay = instead of overlay_effect =");
+  assert.match(html, /effect = "solid"/);
+  assert.match(html, /'Arm hue': v\('armHue', h \?\? 0\), 'Arm width': v\('armWidth', 11\), 'Crosses': v\('crosses', 1\), 'Duration x10ms': dur \?\? 90, 'Key hue': v\('keyHue', 173\), 'Motion': v\('motion', 0\), 'Pulse width': v\('pulseWidth', 170\)/);
+});
+
+check("hardware diagnostic TOML generator produces valid floor ramp and mirror checks", () => {
+  const fnBlock = html.match(/function buildHwTestSceneToml\([\s\S]*?\n\}/);
+  assert.ok(fnBlock, "Could not locate buildHwTestSceneToml");
+  const ctx = {
+    clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
+    RMK_BOARD: { go60: { layers: 16, floor: 18 }, glove80: { layers: 16, floor: 7 } },
+    RMK_LEDS,
+    Math, Number, String,
+  };
+  vm.createContext(ctx);
+  const build = vm.runInContext(`${fnBlock[0]}\n;buildHwTestSceneToml;`, ctx);
+
+  const floorGo = build("go60", "floor", 3);
+  assert.match(floorGo, /Go60 dark-floor & ceiling ramp \(layer 3\)/);
+  assert.match(floorGo, /sRGB >= 18 visible/);
+  assert.match(floorGo, /sRGB 17 \(expect dark\)/);
+  assert.match(floorGo, /sRGB 18 \(expect lit\)/);
+
+  const mirrorGlove = build("glove80", "mirror", 0);
+  assert.match(mirrorGlove, /led = 0/);
+  assert.match(mirrorGlove, /led = 39/);
+  assert.match(mirrorGlove, /led = 40/);
+  assert.match(mirrorGlove, /led = 79/);
+});
+
+check("DOM harness verifies clipboard fallback, rapid double-click safety, export prefs persistence, and Custom palette warning", async () => {
+  const store = new Map();
+  const elements = new Map();
+  const makeEl = (id, init = {}) => {
+    const el = {
+      id,
+      value: init.value ?? "",
+      textContent: init.textContent ?? "",
+      checked: init.checked ?? false,
+      hidden: init.hidden ?? false,
+      max: init.max ?? "4",
+      dataset: {},
+      style: {},
+      options: (init.options || []).map((v) => ({ value: v, textContent: v })),
+      innerHTML: "",
+      setAttribute() {},
+      remove() {},
+      focus() {},
+      select() {},
+      _copyTimer: null,
+    };
+    elements.set(id, el);
+    return el;
+  };
+  makeEl("hwSelect", { value: "go60" });
+  makeEl("rmk-t", { value: "0" });
+  makeEl("rmk-t-range", { value: "0", max: "4" });
+  makeEl("rmk-fmt", { value: "tables" });
+  makeEl("rmk-colours", { value: "64" });
+  makeEl("rmk-colours-other", { value: "0" });
+  makeEl("rmk-skip", { checked: true });
+  makeEl("rmk-hw-output", { checked: false });
+  makeEl("rmk-speed", { value: "32" });
+  makeEl("rmk-overlay", { value: "none", options: ["none", "auto-rx", "Crosshair"] });
+  makeEl("rmk-palette", { value: "Polarized", options: ["Polarized", "Viridis"] });
+  makeEl("rmk-layer", { value: "0" });
+  makeEl("hwCheckGloveFloor", { checked: false });
+  makeEl("hwCheckGoFloor", { checked: false });
+  makeEl("hwCheckGoMirror", { checked: false });
+  makeEl("hwCheckCrosshair", { checked: false });
+  const copyBtn = makeEl("ideCopyBtn", { textContent: "Copy TOML" });
+
+  let scheduledFn = null;
+  let execCopyOk = false;
+  let selectedFallbackCalled = false;
+  const copyBlock = html.match(/function flashCopyButton\([\s\S]*?function copyTextToClipboard\([\s\S]*?\n\}/);
+  const prefsBlock = html.match(/const EXPORT_PREFS_KEY =[\s\S]*?function saveExportPrefs\([\s\S]*?\n\}/);
+  const hwBlock = html.match(/const HW_VERIFY_KEY =[\s\S]*?function saveHwVerifyState\([\s\S]*?\n\}/);
+  const actBlock = html.match(/function isExportActionable\([\s\S]*?\n\}/);
+  assert.ok(copyBlock && prefsBlock && hwBlock && actBlock, "Could not locate DOM harness blocks");
+
+  const domCtx = {
+    Math, Number, String, Array, Object, Set, Map, JSON,
+    clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
+    RMK_LIGHT_LIMIT: 64,
+    RMK_BOARD: { go60: { layers: 16 }, glove80: { layers: 16 } },
+    RMK_EFFECTS: ["Crosshair"],
+    RMK_PALETTES: ["Polarized", "Viridis"],
+    currentExport: "rmk",
+    currentRmkOut: "scene",
+    syncRmkLayerControls: () => {},
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+    },
+    window: { isSecureContext: false, getSelection: null },
+    navigator: {},
+    document: {
+      getElementById: (id) => elements.get(id) || null,
+      createElement: () => ({ value: "", style: {}, setAttribute() {}, focus() {}, select() {}, remove() {} }),
+      body: { appendChild() {} },
+      execCommand: () => execCopyOk,
+    },
+    setTimeout: (fn) => { scheduledFn = fn; return 1; },
+    clearTimeout: () => {},
+  };
+  vm.createContext(domCtx);
+  const api = vm.runInContext(
+    `${copyBlock[0]}\n${prefsBlock[0]}\n${hwBlock[0]}\n${actBlock[0]}\n;({ flashCopyButton, copyTextToClipboard, loadExportPrefs, saveExportPrefs, loadHwVerifyState, saveHwVerifyState, isExportActionable });`,
+    domCtx
+  );
+
+  // Rapid double-click preserves original button label
+  api.flashCopyButton(copyBtn, "Copied", 10);
+  api.flashCopyButton(copyBtn, "Copied", 10);
+  assert.equal(copyBtn.dataset.origLabel, "Copy TOML");
+  assert.equal(copyBtn.textContent, "Copied");
+  scheduledFn();
+  assert.equal(copyBtn.textContent, "Copy TOML");
+  assert.equal(copyBtn.dataset.origLabel, undefined);
+
+  // Blocked clipboard triggers onFailSelect and displays selection hint
+  execCopyOk = false;
+  api.copyTextToClipboard("hello", copyBtn, { onFailSelect: () => { selectedFallbackCalled = true; return true; } });
+  assert.equal(selectedFallbackCalled, true);
+  assert.equal(copyBtn.textContent, "Selected — Ctrl/⌘+C");
+  scheduledFn();
+  assert.equal(copyBtn.textContent, "Copy TOML");
+
+  // Non-actionable comment-only TOML is rejected
+  assert.equal(api.isExportActionable("# just a comment\n# another"), false);
+  assert.equal(api.isExportActionable("[[lighting.scene]]\nlayer = 0"), true);
+  elements.get("hwSelect").value = "corne";
+  assert.equal(api.isExportActionable("[[lighting.scene]]\nlayer = 0"), false, "Non-RMK board disables Scene TOML actions");
+  elements.get("hwSelect").value = "go60";
+
+  // Export preferences round-trip across reload
+  api.loadExportPrefs();
+  elements.get("rmk-t").value = "1.5";
+  elements.get("rmk-fmt").value = "inline";
+  elements.get("rmk-colours").value = "40";
+  elements.get("rmk-colours-other").value = "12";
+  elements.get("rmk-skip").checked = false;
+  elements.get("rmk-hw-output").checked = true;
+  elements.get("rmk-overlay").value = "Crosshair";
+  elements.get("rmk-speed").value = "88";
+  elements.get("rmk-palette").value = "Viridis";
+  elements.get("rmk-layer").value = "3";
+  api.saveExportPrefs();
+
+  // Reset DOM fields to defaults and reload
+  elements.get("rmk-t").value = "0";
+  elements.get("rmk-fmt").value = "tables";
+  elements.get("rmk-colours").value = "64";
+  elements.get("rmk-colours-other").value = "0";
+  elements.get("rmk-skip").checked = true;
+  elements.get("rmk-hw-output").checked = false;
+  elements.get("rmk-overlay").value = "none";
+  elements.get("rmk-speed").value = "32";
+  elements.get("rmk-palette").value = "Polarized";
+  elements.get("rmk-layer").value = "0";
+  api.loadExportPrefs();
+  assert.equal(elements.get("rmk-t").value, "1.5");
+  assert.equal(elements.get("rmk-fmt").value, "inline");
+  assert.equal(elements.get("rmk-colours").value, "40");
+  assert.equal(elements.get("rmk-colours-other").value, "12");
+  assert.equal(elements.get("rmk-skip").checked, false);
+  assert.equal(elements.get("rmk-hw-output").checked, true);
+  assert.equal(elements.get("rmk-overlay").value, "Crosshair");
+  assert.equal(elements.get("rmk-speed").value, "88");
+  assert.equal(elements.get("rmk-palette").value, "Viridis");
+  assert.equal(elements.get("rmk-layer").value, "3");
+
+  // Hardware verification checklist persists
+  elements.get("hwCheckGoFloor").checked = true;
+  elements.get("hwCheckGoMirror").checked = true;
+  api.saveHwVerifyState();
+  elements.get("hwCheckGoFloor").checked = false;
+  elements.get("hwCheckGoMirror").checked = false;
+  api.loadHwVerifyState();
+  assert.equal(elements.get("hwCheckGoFloor").checked, true);
+  assert.equal(elements.get("hwCheckGoMirror").checked, true);
+  assert.equal(elements.get("hwCheckGloveFloor").checked, false);
+
+  // Confirm Custom palette warning logic is wired in rmkGenerate
+  assert.match(html, /const usingCustomPal = typeof paletteState !== 'undefined' && paletteState\.active === 'Custom';\s*customPalNote\.hidden = !usingCustomPal;/);
 });
 
 check("index.html has no orphaned getElementById() references or dead renderExportPreview()", () => {
@@ -338,6 +669,28 @@ check("all copy helpers route through copyTextToClipboard() and avoid blocking/s
   assert.ok(html.includes("dataset.origLabel"), "flashCopyButton must preserve original label across rapid clicks");
   assert.ok(html.includes("onFailSelect"), "copyIdeCode must select text when clipboard copy is blocked");
   assert.ok(html.includes("name === 'Custom' ? (customStops || [])"), "copyActivePalette must handle Custom palette stops");
+});
+
+check("AI prompt guides are self-contained, accurate, and contain valid JSON CONFIG examples", () => {
+  const ambMatch = html.match(/<pre id="promptTextAmbient">([\s\S]*?)<\/pre>/);
+  const rxMatch = html.match(/<pre id="promptTextReactive">([\s\S]*?)<\/pre>/);
+  assert.ok(ambMatch && rxMatch, "Missing promptTextAmbient or promptTextReactive");
+  const amb = ambMatch[1];
+  const rx = rxMatch[1];
+
+  assert.ok(!amb.includes("C-transpilation"), "Ambient prompt should not reference outdated C-transpilation");
+  assert.ok(!rx.includes("Same as ambient"), "Reactive prompt must be self-contained");
+  for (const [name, txt] of [["Ambient", amb], ["Reactive", rx]]) {
+    assert.ok(txt.includes("// LABEL:"), `${name} prompt must require // LABEL:`);
+    assert.ok(txt.includes("NO `function(...)"), `${name} prompt must prohibit wrapping in function(...)`);
+    assert.ok(txt.includes("Math.random()"), `${name} prompt must warn against Math.random()`);
+    const cfg = txt.match(/\/\*CONFIG\r?\n(\{[\s\S]*?\})\r?\nCONFIG\*\//);
+    assert.ok(cfg, `${name} prompt must include a /*CONFIG ... CONFIG*/ example`);
+    const parsedCfg = JSON.parse(cfg[1]);
+    assert.ok(Object.keys(parsedCfg).length >= 3, `${name} prompt CONFIG example should show slider/color/select`);
+  }
+  assert.ok(amb.includes("1024") && amb.includes("0–6") && amb.includes("0–17"), "Ambient prompt must document firmware bytecode and dark-floor limits");
+  assert.ok(rx.includes("Studio only") && rx.includes("releaseAge !== null"), "Reactive prompt must state Studio-only and releaseAge null guard");
 });
 
 check("server.js blocks direct static access to server/config files", () => {
