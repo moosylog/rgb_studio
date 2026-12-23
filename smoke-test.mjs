@@ -305,9 +305,39 @@ check("index.html wires custom library, Scene TOML timeline, budget chips, firmw
     "sceneMagicNote",
     "sceneFloorNote",
     "active-stack",
+    "sceneLayersDrawer",
+    "fxCustomPalNote",
+    "copyTextToClipboard",
+    "flashCopyButton",
+    "fallbackCopyText",
+    "selectElementText",
+    "isExportActionable",
+    "EXPORT_PREFS_KEY",
+    "loadExportPrefs",
+    "saveExportPrefs",
   ]) {
     assert.ok(html.includes(needle), `Missing expected hook: ${needle}`);
   }
+});
+
+check("index.html has no orphaned getElementById() references or dead renderExportPreview()", () => {
+  assert.ok(!html.includes("function renderExportPreview"), "Dead renderExportPreview() should stay removed");
+  const bodyStart = html.indexOf("<body");
+  const firstScript = html.indexOf("<script", bodyStart);
+  const bodyHtml = html.slice(bodyStart, firstScript);
+  const ids = new Set();
+  for (const m of bodyHtml.matchAll(/\bid=["']([^"']+)["']/g)) ids.add(m[1]);
+  const scriptBody = [...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join("\n");
+  const missing = [...new Set([...scriptBody.matchAll(/getElementById\(["']([^"']+)["']\)/g)].map((m) => m[1]).filter((id) => !ids.has(id)))];
+  assert.deepEqual(missing, [], `Orphaned getElementById targets: ${missing.join(", ")}`);
+});
+
+check("all copy helpers route through copyTextToClipboard() and avoid blocking/stuck labels", () => {
+  const directClipboard = [...html.matchAll(/navigator\.clipboard\.writeText\s*\(/g)];
+  assert.equal(directClipboard.length, 1, `Expected only copyTextToClipboard() to call navigator.clipboard.writeText, found ${directClipboard.length}`);
+  assert.ok(html.includes("dataset.origLabel"), "flashCopyButton must preserve original label across rapid clicks");
+  assert.ok(html.includes("onFailSelect"), "copyIdeCode must select text when clipboard copy is blocked");
+  assert.ok(html.includes("name === 'Custom' ? (customStops || [])"), "copyActivePalette must handle Custom palette stops");
 });
 
 check("server.js blocks direct static access to server/config files", () => {

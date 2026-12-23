@@ -387,7 +387,7 @@
         .scene-policy-hint code { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; }
         .exp-inline-actions { display: inline-flex; gap: 5px; flex-shrink: 0; }
 
-        .exp-controls-pane { flex-shrink: 0; max-height: 44%; overflow-y: auto; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+        .exp-controls-pane { flex-shrink: 0; max-height: 48%; overflow-y: auto; border-bottom: 1px solid var(--border); background: var(--surface-2); }
         .exp-controls-pane > .tab-content { flex: none; overflow: visible; }
         .exp-opt-stack { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
         .exp-opt-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font: 600 11px 'Inter', sans-serif; color: var(--muted); }
@@ -418,8 +418,9 @@
         .ide-code-size { font: 500 10.5px 'JetBrains Mono', monospace; color: var(--muted); white-space: nowrap; }
         .ide-code-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
         .ide-code-actions .btn-accent { padding: 5px 11px; font-size: 11px; border-radius: 6px; }
+        .ide-code-actions button:disabled { opacity: 0.42; cursor: not-allowed; filter: grayscale(0.45); }
         .exp-dl-btn { padding: 5px 10px; font-size: 11px; font-weight: 600; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); color: var(--text); cursor: pointer; }
-        .exp-dl-btn:hover { background: var(--surface-hover); border-color: var(--muted); }
+        .exp-dl-btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--muted); }
         .ide-code-body { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--bg); }
         .ide-code-body pre { margin: 0; padding: 14px 16px; min-height: 100%; box-sizing: border-box; font: 12px/1.55 'JetBrains Mono', monospace; color: var(--text); white-space: pre; tab-size: 4; }
         .ide-code-body code { font-family: inherit; }
@@ -1114,7 +1115,6 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                                         <label title="Distinct colours/styles already used on other layers">+ other <input type="number" id="rmk-colours-other" value="0" min="0" max="64" style="width:42px" oninput="rmkGenerate()"></label>
                                     </div>
                                 </div>
-                                <div class="scene-repeat-row" id="rmkRepeatLayers" aria-label="Repeat scene on layers"></div>
                                 <div class="scene-timeline" id="sceneTimeline">
                                     <div class="scene-timeline-head">
                                         <span>Timeline · <b id="sceneTlTime">0.00s</b></span>
@@ -1137,12 +1137,18 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                                     </div>
                                     <span class="exp-rx-skip" data-rxskip hidden>Ambient only (Reactive excluded)</span>
                                 </div>
-                                <div class="scene-policy-hint" id="scenePolicyNote">
-                                    Scenes are per-layer. Under default <code>effective-only</code>, holding another layer hides layer 0. To compose layers: <code>moergo-control lighting scene-policy active-stack</code>
-                                </div>
                                 <div class="exp-inline-note" id="sceneMagicNote" role="status" hidden></div>
                                 <div class="exp-inline-note info" id="sceneFloorNote" role="status" hidden></div>
                                 <div class="exp-inline-note" id="sceneSparseNote" role="status" hidden></div>
+                                <details class="exp-drawer" id="sceneLayersDrawer">
+                                    <summary>Repeat on layers &amp; policy</summary>
+                                    <div class="exp-drawer-inner">
+                                        <div class="scene-repeat-row" id="rmkRepeatLayers" aria-label="Repeat scene on layers"></div>
+                                        <div class="scene-policy-hint" id="scenePolicyNote">
+                                            Scenes are per-layer. Under default <code>effective-only</code>, holding another layer hides layer 0. To compose layers: <code>moergo-control lighting scene-policy active-stack</code>
+                                        </div>
+                                    </div>
+                                </details>
                                 <details class="exp-drawer">
                                     <summary>How to apply</summary>
                                     <div class="exp-drawer-inner">
@@ -1172,6 +1178,9 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                                 <div class="exp-inline-note" id="fxDirtyNote" role="status" hidden>
                                     <span>Custom code isn't translated to PaletteFX.</span>
                                 </div>
+                                <div class="exp-inline-note info" id="fxCustomPalNote" role="status" hidden>
+                                    <span>Custom palette stops aren't supported by PaletteFX firmware — TOML uses the selected built-in palette below.</span>
+                                </div>
                                 <div class="exp-opt-row">
                                     <div class="palette-grid" id="paletteGrid" role="group" aria-label="PaletteFX palettes"></div>
                                 </div>
@@ -1194,7 +1203,7 @@ I want a reactive (keypress-triggered) effect that looks like: [INSERT EFFECT]</
                         </div>
                         <div class="ide-code-actions">
                             <button type="button" class="exp-dl-btn" id="ideDlBtn" onclick="downloadIdeCode()">Download</button>
-                            <button type="button" class="btn-accent" id="ideCopyBtn" onclick="copyIdeCode(this)">Copy</button>
+                            <button type="button" class="btn-accent" id="ideCopyBtn" onclick="copyIdeCode(this)" title="Copy generated code (Ctrl/⌘+Shift+C)">Copy</button>
                         </div>
                     </div>
                     <div class="ide-code-body">
@@ -1319,31 +1328,66 @@ function syncSimpleScroll(textareaId, preId) {
     document.getElementById(preId).scrollLeft = document.getElementById(textareaId).scrollLeft;
 }
 
-function copyCode(id, btn) {
-    const textArea = document.getElementById(id);
-    if (!textArea) return;
-    const text = textArea.value;
-    const originalText = btn.innerText;
-    const flash = (ok) => {
-        btn.innerText = ok ? "Copied" : "Failed";
-        setTimeout(() => { btn.innerText = originalText; }, 1600);
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(() => flash(true)).catch(() => fallbackCopy(text, flash));
-    } else {
-        fallbackCopy(text, flash);
-    }
+function flashCopyButton(btn, label, ms = 1600) {
+    if (!btn) return;
+    if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
+    clearTimeout(btn._copyTimer);
+    btn.textContent = label;
+    btn._copyTimer = setTimeout(() => {
+        btn.textContent = btn.dataset.origLabel || 'Copy';
+        delete btn.dataset.origLabel;
+    }, ms);
 }
-function fallbackCopy(text, done) {
+function fallbackCopyText(text) {
     const tmp = document.createElement('textarea');
     tmp.value = text;
+    tmp.setAttribute('readonly', '');
     tmp.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
     document.body.appendChild(tmp);
+    tmp.focus();
     tmp.select();
     let ok = false;
     try { ok = document.execCommand('copy'); } catch (e) {}
     tmp.remove();
-    done(ok);
+    return ok;
+}
+function selectElementText(el) {
+    if (!el || !window.getSelection) return false;
+    try {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+function copyTextToClipboard(text, btn, opts = {}) {
+    const okLabel = opts.okLabel || 'Copied';
+    const failLabel = opts.failLabel || 'Failed';
+    const ms = opts.ms || 1600;
+    const handleResult = (ok) => {
+        if (ok) {
+            flashCopyButton(btn, okLabel, ms);
+        } else if (typeof opts.onFailSelect === 'function' && opts.onFailSelect()) {
+            flashCopyButton(btn, 'Selected — Ctrl/⌘+C', 2600);
+        } else {
+            flashCopyButton(btn, failLabel, ms);
+        }
+    };
+    const tryFallback = () => handleResult(fallbackCopyText(text));
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => handleResult(true)).catch(tryFallback);
+    } else {
+        tryFallback();
+    }
+}
+function copyCode(id, btn, opts = {}) {
+    const textArea = document.getElementById(id);
+    if (!textArea) return;
+    copyTextToClipboard(textArea.value, btn, opts);
 }
 function downloadCode(id, filename) {
     const textArea = document.getElementById(id);
@@ -1360,10 +1404,9 @@ function downloadCode(id, filename) {
 }
 
 function copyPrompt(id, btn) {
-    navigator.clipboard.writeText(document.getElementById(id).innerText);
-    const original = btn.innerText;
-    btn.innerText = "✅ Copied!";
-    setTimeout(() => btn.innerText = original, 2000);
+    const el = document.getElementById(id);
+    if (!el) return;
+    copyTextToClipboard(el.innerText, btn, { onFailSelect: () => selectElementText(el) });
 }
 
 // --- Color helpers -----------------------------------------------------
@@ -1807,6 +1850,7 @@ function init() {
     syncFrameFmtUI();
     updateRmkGroupHint();
     updateZmkPaletteNotice();
+    if (typeof loadExportPrefs === 'function') loadExportPrefs();
     if (typeof applyLayerFallback === 'function') applyLayerFallback();
     updateLayerClarityUI();
     updateBoardGatingUI();
@@ -2026,6 +2070,18 @@ function getIdeExportMeta() {
     if (fmt === 'fx') return { id: 'rmkFxCode', file: 'lighting-fx.toml', lang: 'toml', dl: 'Download .toml', copyText: 'Copy' };
     return { id: 'rmkCodeCode', file: 'rgb-effect.js', lang: 'language-javascript', dl: 'Download .js', copyText: 'Copy' };
 }
+function isExportActionable(text) {
+    const fmt = currentExport === 'rmk' ? currentRmkOut : currentExport;
+    const hw = document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '';
+    const isRmk = hw === 'glove80' || hw === 'go60';
+    if ((fmt === 'scene' || fmt === 'fx') && !isRmk) return false;
+    const lines = String(text || '').split('\n');
+    const commentPrefix = (fmt === 'scene' || fmt === 'fx') ? '#' : '//';
+    return lines.some((line) => {
+        const trimmed = line.trim();
+        return trimmed.length > 0 && !trimmed.startsWith(commentPrefix);
+    });
+}
 function syncIdeCodePane() {
     const codeEl = document.getElementById('ideCodeHighlight');
     const fileEl = document.getElementById('ideCodeFile');
@@ -2036,10 +2092,20 @@ function syncIdeCodePane() {
     const meta = getIdeExportMeta();
     const ta = document.getElementById(meta.id);
     const text = ta ? ta.value : '';
+    const actionable = isExportActionable(text);
     if (fileEl) fileEl.textContent = meta.file;
     if (sizeEl) sizeEl.textContent = formatByteSize(text);
-    if (dlBtn) dlBtn.textContent = meta.dl;
-    if (copyBtn && !/Copied|Failed/.test(copyBtn.innerText)) copyBtn.innerText = meta.copyText;
+    if (dlBtn) {
+        dlBtn.textContent = meta.dl;
+        dlBtn.disabled = !actionable;
+        dlBtn.title = actionable ? `Download ${meta.file}` : 'Nothing exportable to download yet';
+    }
+    if (copyBtn) {
+        copyBtn.disabled = !actionable;
+        copyBtn.title = actionable ? 'Copy generated code (Ctrl/⌘+Shift+C)' : 'Nothing exportable to copy yet';
+        if (!copyBtn.dataset.origLabel) copyBtn.textContent = meta.copyText;
+        else copyBtn.dataset.origLabel = meta.copyText;
+    }
     const padded = text.endsWith('\n') ? text + ' ' : text;
     if (meta.lang === 'toml') {
         codeEl.className = 'language-none';
@@ -2052,10 +2118,16 @@ function syncIdeCodePane() {
 }
 function copyIdeCode(btn) {
     const meta = getIdeExportMeta();
-    copyCode(meta.id, btn);
+    const ta = document.getElementById(meta.id);
+    if (!ta || !isExportActionable(ta.value)) return;
+    copyCode(meta.id, btn, {
+        onFailSelect: () => selectElementText(document.getElementById('ideCodePre'))
+    });
 }
 function downloadIdeCode() {
     const meta = getIdeExportMeta();
+    const ta = document.getElementById(meta.id);
+    if (!ta || !isExportActionable(ta.value)) return;
     downloadCode(meta.id, meta.file);
 }
 function syncExportDestButtons() {
@@ -2365,6 +2437,21 @@ function attachInputListeners() {
                 compileChannel(mode, false);
             }
         });
+    });
+
+    // ---- Ctrl/Cmd+Shift+C copies active export when on the Export tab ----
+    document.addEventListener('keydown', (e) => {
+        if (!((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'c')) return;
+        const expTab = document.getElementById('content-export');
+        if (!expTab || !expTab.classList.contains('active')) return;
+        const tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const sel = window.getSelection ? String(window.getSelection()) : '';
+        if (sel) return;
+        const copyBtn = document.getElementById('ideCopyBtn');
+        if (!copyBtn || copyBtn.disabled) return;
+        e.preventDefault();
+        copyIdeCode(copyBtn);
     });
 }
 
@@ -2757,211 +2844,7 @@ function sampleSimulatedPaletteFx(fxName, nx, ny, t, lut, base, keyIdx) {
     return mixTo(pick(nx + t * 0.3), 0.88);
 }
 
-function renderExportPreview(time) {
-    const expTab = document.getElementById('content-export');
-    if (!expTab || !expTab.classList.contains('active') || !activeLayout.length) return;
-    const fmt = getActiveExportKey();
-    const miniCanvas = document.getElementById('expViewerCanvas');
-    const fxCard = document.getElementById('expFxCard');
-    const modeEl = document.getElementById('expViewerMode');
-    const layerEl = document.getElementById('expViewerLayer');
-    const sumEl = document.getElementById('expViewerSummary');
-    const sizeEl = document.getElementById('expViewerSize');
-    if (!miniCanvas || !fxCard) return;
-
-    const hwSel = document.getElementById('hwSelect');
-    const hw = hwSel ? hwSel.value : '';
-    const boardLabel = hwSel && hwSel.selectedOptions[0] ? hwSel.selectedOptions[0].textContent : hw;
-    const textEl = getExportTextEl(fmt);
-    if (sizeEl) sizeEl.textContent = textEl ? formatByteSize(textEl.value) : '';
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const base = isDark ? BASE_DARK : BASE_LIGHT;
-    const rxOn = !!(channels.reactive && channels.reactive.enabled);
-    const ambOn = !!(channels.ambient && channels.ambient.enabled);
-    const palActive = typeof paletteState !== 'undefined' && paletteState.active && paletteState.mix > 0.01;
-
-    // PaletteFX renders a live simulated keyboard preview + honest palette strip underneath.
-    let fxSimInfo = null;
-    if (fmt === 'fx') {
-        fxCard.hidden = false;
-        const fxSrcEl = document.getElementById('rmk-fxsrc');
-        const fxSrc = fxSrcEl ? fxSrcEl.value : 'auto';
-        const chName = fxSrc === 'auto' ? (rxOn ? 'reactive' : 'ambient') : fxSrc;
-        const fxSel = document.getElementById('rmk-fx');
-        const pSel = document.getElementById('rmk-palette');
-        const spEl = document.getElementById('rmk-speed');
-        const isCustom = typeof isChannelCustomCode === 'function' && isChannelCustomCode(chName);
-        const presetKey = document.getElementById(chName + 'PresetSelect').value;
-        const hit = (!isCustom && typeof RMK_FX_MAP !== 'undefined' && RMK_FX_MAP[chName]) ? RMK_FX_MAP[chName][presetKey] : null;
-        const fxName = (fxSel && fxSel.value !== 'auto') ? fxSel.value : (hit ? hit[0] : null);
-        const matchWord = (fxSel && fxSel.value !== 'auto') ? 'manual pick' : (hit ? hit[1] : 'no match');
-        const palName = pSel && pSel.value ? pSel.value : 'Polarized';
-        const speed = clamp(parseInt(spEl ? spEl.value : 32, 10) || 0, 0, 255);
-        const lut = typeof getPaletteLut === 'function' ? getPaletteLut(palName) : null;
-        fxSimInfo = fxName ? { fxName, palName, speed, lut, chName } : null;
-        document.getElementById('expFxName').textContent = fxName ? `${fxName} · ${palName}` : 'No PaletteFX match';
-        document.getElementById('expFxSpeed').textContent = `Speed ${speed}`;
-        document.getElementById('expFxRamp').style.background = (typeof RMK_PALETTE_RAMPS !== 'undefined' && RMK_PALETTE_RAMPS[palName]) ? RMK_PALETTE_RAMPS[palName] : 'linear-gradient(90deg, #444, #aaa)';
-        document.getElementById('expFxNote').textContent = fxName
-            ? `Simulated built-in FX (${matchWord}) — firmware runs its own shader.`
-            : 'Custom code cannot be translated to PaletteFX — pick a built-in effect manually.';
-        if (modeEl) modeEl.textContent = fxName ? `PaletteFX · ${fxName}` : 'PaletteFX · No match';
-        if (layerEl) {
-            layerEl.className = 'layer-pill ' + (chName === 'reactive' ? 'rx' : 'amb');
-            layerEl.innerHTML = `<span class="ldot"></span>${chName === 'reactive' ? 'Reactive' : 'Ambient'}`;
-        }
-        if (sumEl) sumEl.innerHTML = fxName ? `<b>${boardLabel}</b> · ${fxName} · ${palName}` : `<b>${boardLabel}</b> · Custom code`;
-    } else {
-        fxCard.hidden = true;
-    }
-
-    miniCanvas.style.display = 'block';
-    const rect = miniCanvas.parentElement.getBoundingClientRect();
-    const w = Math.max(120, Math.floor(rect.width || 360));
-    const h = Math.max(80, Math.floor(rect.height || 148));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (expViewerState.w !== w || expViewerState.h !== h || expViewerState.dpr !== dpr) {
-        expViewerState.w = w; expViewerState.h = h; expViewerState.dpr = dpr;
-        miniCanvas.width = Math.round(w * dpr);
-        miniCanvas.height = Math.round(h * dpr);
-    }
-    const mctx = miniCanvas.getContext('2d');
-    mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    mctx.clearRect(0, 0, w, h);
-
-    const pad = 0.8;
-    const U = Math.min(w / (layoutBounds.width + pad), h / (layoutBounds.height + pad));
-    const ox = (w - layoutBounds.width * U) / 2;
-    const oy = (h - layoutBounds.height * U) / 2;
-    const tSec = animState.timeMs / 1000;
-    const realT = time / 1000;
-    const fxT = fxSimInfo ? (realT * (0.25 + (fxSimInfo.speed / 255) * 2.2)) : realT;
-    const ach = channels.ambient, rch = channels.reactive;
-
-    let frameIdx = 0;
-    let sceneColors = null;
-    if (fmt === 'moergo') {
-        const fps = Math.max(1, parseInt(document.getElementById('bake-fps').value, 10) || 15);
-        const dur = Math.max(0.5, parseFloat(document.getElementById('bake-dur').value) || 2);
-        const hasBake = lastBakedFrames.length && lastBakedMeta.hw === hw && lastBakedMeta.keyCount === activeLayout.length;
-        if (hasBake) frameIdx = Math.floor(realT * lastBakedMeta.fps) % lastBakedFrames.length;
-        if (modeEl) modeEl.textContent = hasBake ? `Baked loop · ${lastBakedMeta.fps} FPS` : `Live preview · ${fps} FPS`;
-        if (layerEl) { layerEl.className = 'layer-pill amb'; layerEl.innerHTML = '<span class="ldot"></span>Ambient only'; }
-        if (sumEl) {
-            const count = hasBake ? lastBakedFrames.length : Math.max(1, Math.floor(fps * dur));
-            sumEl.innerHTML = `<b>${boardLabel}</b> · ${count} frames (${currentFrameFmt.toUpperCase()})${palActive ? ' · With palette' : ''}`;
-        }
-    } else if (fmt === 'scene') {
-        sceneColors = getExportSceneColors(hw);
-        const isRmk = hw === 'glove80' || hw === 'go60';
-        if (modeEl) modeEl.textContent = `Still frame · t=${expViewerState.sceneT}s`;
-        if (layerEl) { layerEl.className = 'layer-pill amb'; layerEl.innerHTML = '<span class="ldot"></span>Ambient only'; }
-        if (sumEl) {
-            sumEl.innerHTML = isRmk
-                ? `<b>${boardLabel}</b> · ${expViewerState.sceneLit} lit keys · ≤${expViewerState.sceneCap} colours`
-                : `<b>${boardLabel}</b> · ${expViewerState.sceneLit} lit (TOML is Glove80/Go60)`;
-        }
-    } else if (fmt === 'zmk') {
-        if (modeEl) modeEl.textContent = 'C math · Raw colours';
-        if (layerEl) { layerEl.className = 'layer-pill amb'; layerEl.innerHTML = '<span class="ldot"></span>Ambient only'; }
-        if (sumEl) sumEl.innerHTML = `<b>${boardLabel}</b> · Float loop${palActive ? ' · Palette NOT baked' : ' · Exact raw colours'}`;
-    } else if (fmt !== 'fx') {
-        const wMode = typeof rmkWhich !== 'undefined' ? rmkWhich : 'ambient';
-        if (modeEl) modeEl.textContent = 'Live JavaScript';
-        if (layerEl) {
-            layerEl.className = 'layer-pill ' + (wMode === 'reactive' ? 'rx' : wMode === 'both' ? 'both' : 'amb');
-            layerEl.innerHTML = wMode === 'reactive' ? '<span class="ldot"></span>Reactive' : wMode === 'both' ? 'Ambient + Reactive' : '<span class="ldot"></span>Ambient';
-        }
-        if (sumEl) sumEl.innerHTML = `<b>${boardLabel}</b> · ${wMode === 'both' ? 'Both layers' : wMode === 'reactive' ? 'Reactive (demo pulse)' : 'Ambient'}${palActive ? ' · ' + paletteState.active : ''}`;
-    }
-
-    // Synthetic repeating demo press for JavaScript Reactive/Both preview
-    const wMode = typeof rmkWhich !== 'undefined' ? rmkWhich : 'ambient';
-    const useDemoRx = fmt === 'code' && (wMode === 'reactive' || wMode === 'both') && rch.shaderFn;
-    let demoPress = null;
-    if (useDemoRx) {
-        const midX = layoutBounds.minX + layoutBounds.width * 0.5;
-        const midY = layoutBounds.minY + layoutBounds.height * 0.5;
-        const period = 2.0;
-        const age = realT % period;
-        demoPress = { cx: midX, cy: midY, nx: 0.5, ny: 0.5, age, down: age < 0.14, releaseAge: age < 0.14 ? null : age - 0.14 };
-    }
-    const scale = layoutBounds.width || 1, unit = 1 / scale;
-
-    const hasBaked = fmt === 'moergo' && lastBakedFrames.length && lastBakedMeta.hw === hw && lastBakedMeta.keyCount === activeLayout.length;
-    const bakedRow = hasBaked ? lastBakedFrames[frameIdx] : null;
-
-    const viewerCols = new Array(activeLayout.length);
-    const viewerPalIdx = [];
-    for (let i = 0; i < activeLayout.length; i++) {
-        const k = activeLayout[i];
-        const nx = (k.x - layoutBounds.minX) / layoutBounds.width;
-        const ny = (k.y - layoutBounds.minY) / layoutBounds.height;
-        let col = base;
-        if (!k.isRound && !k.isAddon) {
-            if (fmt === 'fx' && fxSimInfo) {
-                col = sampleSimulatedPaletteFx(fxSimInfo.fxName, nx, ny, fxT, fxSimInfo.lut, base, i);
-            } else if (fmt === 'moergo' && bakedRow && bakedRow[i]) {
-                const hv = parseInt(bakedRow[i], 16);
-                col = [(hv >> 16) & 255, (hv >> 8) & 255, hv & 255, 1];
-            } else if (fmt === 'scene' && sceneColors) {
-                col = sceneColors[i] ? [sceneColors[i][0], sceneColors[i][1], sceneColors[i][2], 1] : base;
-            } else if (fmt === 'zmk') {
-                if (ach.shaderFn) {
-                    try { col = over(parseCSSColor(ach.shaderFn(nx, ny, tSec, ach.params)), base); } catch (e) {}
-                }
-            } else if (fmt === 'moergo') {
-                if (ach.shaderFn) {
-                    try { col = over(parseCSSColor(ach.shaderFn(nx, ny, tSec, ach.params)), base); } catch (e) {}
-                }
-                viewerPalIdx.push(i);
-            } else {
-                // JavaScript export preview: matches exact selected layer (Ambient / Reactive / Both)
-                if ((wMode === 'ambient' || wMode === 'both') && ach.shaderFn && (ambOn || wMode === 'ambient' || wMode === 'both')) {
-                    try { col = over(parseCSSColor(ach.shaderFn(nx, ny, tSec, ach.params)), col); } catch (e) {}
-                }
-                if (useDemoRx && demoPress) {
-                    const dx = (k.cx - demoPress.cx) / scale, dy = (k.cy - demoPress.cy) / scale;
-                    const dist = Math.hypot(dx, dy);
-                    const one = { dist, age: demoPress.age, dx, dy, down: demoPress.down, releaseAge: demoPress.releaseAge };
-                    try { col = over(parseCSSColor(rch.shaderFn(nx, ny, realT, rch.params, { held: dist < unit * 0.6 && demoPress.down, count: 1, unit, nearest: one, presses: [one] })), col); } catch (e) {}
-                }
-                viewerPalIdx.push(i);
-            }
-        }
-        viewerCols[i] = col;
-    }
-    if (viewerPalIdx.length && typeof applyActivePalette === 'function') {
-        const palMode = typeof detectPaletteFrameMode === 'function'
-            ? detectPaletteFrameMode(viewerPalIdx.map((idx) => viewerCols[idx]))
-            : 'auto';
-        viewerPalIdx.forEach((idx) => { viewerCols[idx] = applyActivePalette(viewerCols[idx], palMode); });
-    }
-    for (let i = 0; i < activeLayout.length; i++) {
-        const k = activeLayout[i];
-        const col = viewerCols[i];
-        mctx.save();
-        mctx.translate(ox + (k.x - layoutBounds.minX) * U, oy + (k.y - layoutBounds.minY) * U);
-        if (k.r !== undefined) {
-            mctx.translate((k.rx - k.x) * U, (k.ry - k.y) * U);
-            mctx.rotate(k.r * Math.PI / 180);
-            mctx.translate(-(k.rx - k.x) * U, -(k.ry - k.y) * U);
-        }
-        const kw = Math.max(2, (k.w || 1) * U - U * 0.14);
-        const kh = Math.max(2, (k.h || 1) * U - U * 0.14);
-        mctx.beginPath();
-        if (k.isRound) mctx.arc(kw / 2, kh / 2, Math.min(kw, kh) / 2, 0, Math.PI * 2);
-        else mctx.roundRect(0, 0, kw, kh, Math.max(1.5, U * 0.18));
-        mctx.fillStyle = `rgb(${Math.round(col[0])},${Math.round(col[1])},${Math.round(col[2])})`;
-        mctx.fill();
-        mctx.strokeStyle = isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)';
-        mctx.lineWidth = 0.8;
-        mctx.stroke();
-        mctx.restore();
-    }
-}
-
-// --- Effect error reporting (shown under the code editor + ⚠️ on the tab) ---
+// --- Effect error reporting (shown under the code editor + warning badge on the tab) ---
 function setChannelError(name, msg) {
     channels[name].errorMsg = msg || null;
     refreshErrorUI();
@@ -2978,10 +2861,10 @@ function refreshErrorUI() {
         const el = document.getElementById('shaderError-' + name);
         const msg = channels[name].errorMsg;
         if (msg) any = true;
-        if (el) { el.textContent = (name === 'ambient' ? '🌊 Ambient — ' : '⚡ Reactive — ') + (msg || ''); el.hidden = !(msg && currentCodeMode === name); }
+        if (el) { el.textContent = (name === 'ambient' ? 'Ambient — ' : 'Reactive — ') + (msg || ''); el.hidden = !(msg && currentCodeMode === name); }
     }
     const tab = document.getElementById('tab-code');
-    if (tab) tab.textContent = any ? '💻 Code Editor ⚠️' : '💻 Code Editor';
+    if (tab) tab.textContent = any ? 'Code !' : 'Code';
 }
 
 // --- 5. Preset / Compile Pipeline (shared by both channels) ---
@@ -3343,11 +3226,6 @@ function syncFrameFmtUI() {
     document.querySelectorAll('[data-framefmt]').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-framefmt') === currentFrameFmt);
     });
-    const meta = FRAME_FMT_META[currentFrameFmt] || FRAME_FMT_META.c;
-    const dl = document.getElementById('frameDownloadBtn');
-    const hint = document.getElementById('framePreviewHint');
-    if (dl) dl.textContent = meta.dl;
-    if (hint) hint.textContent = meta.file;
 }
 function setFrameFormat(fmt) {
     if (!FRAME_FMT_META[fmt]) return;
@@ -4090,33 +3968,8 @@ function setSceneCap(n) {
 
 function updateQuickFxBadge() {
     const badge = document.getElementById('qpFxBadge');
-    const banner = document.getElementById('fxMatchBanner');
-    const bannerText = document.getElementById('fxMatchBannerText');
-    const fxBtn = document.getElementById('openFxTabBtn');
-    const reactiveLive = channels.reactive.enabled && !!channels.reactive.shaderFn;
-    const chName = reactiveLive ? 'reactive' : 'ambient';
-    const selEl = document.getElementById(chName + 'PresetSelect');
-    const presetKey = selEl ? selEl.value : '';
-    const isCustom = typeof isChannelCustomCode === 'function' && isChannelCustomCode(chName);
-    const hit = (!isCustom && typeof RMK_FX_MAP !== 'undefined' && RMK_FX_MAP[chName]) ? RMK_FX_MAP[chName][presetKey] : null;
     if (badge) {
         badge.textContent = paletteState.active ? `${paletteState.active} · ${Math.round(paletteState.mix * 100)}%` : 'Original';
-    }
-    if (fxBtn) {
-        const hw = document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '';
-        fxBtn.hidden = !(hw === 'glove80' || hw === 'go60');
-    }
-    if (banner && bannerText) {
-        if (isCustom) {
-            const label = typeof extractCodeLabel === 'function' ? extractCodeLabel(chName) : null;
-            bannerText.textContent = `${label ? `"${label}" (custom code)` : 'Custom code'} — no automatic PaletteFX match.`;
-            banner.hidden = false;
-        } else if (hit) {
-            bannerText.innerHTML = `Recommended for this ${chName} preset: <b>${hit[0]}</b> (${hit[1]})`;
-            banner.hidden = false;
-        } else {
-            banner.hidden = true;
-        }
     }
 }
 
@@ -4512,6 +4365,7 @@ function updateCustomPaletteStops() {
     if (typeof lastBakedFrames !== 'undefined') lastBakedFrames = [];
     if (typeof expViewerState !== 'undefined') expViewerState.sceneKey = '';
     renderPaletteSwatches();
+    if (typeof rmkGenerate === 'function' && document.getElementById('content-export').classList.contains('active')) rmkGenerate();
     if (typeof kbFitInvalidate === 'function') kbFitInvalidate();
 }
 
@@ -4543,16 +4397,13 @@ function setPaletteMix(pctVal) {
 
 function copyActivePalette(btn) {
     const name = paletteState.active || (document.getElementById('rmk-palette') ? document.getElementById('rmk-palette').value : 'Polarized');
-    const stops = PALETTE_STOPS[name] || [];
-    const text = `/* ${name} palette */\n${stops.join(', ')}`;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => {
-            if (!btn) return;
-            const prev = btn.textContent;
-            btn.textContent = 'Copied!';
-            setTimeout(() => { btn.textContent = prev; }, 1400);
-        }).catch(() => {});
+    const stops = name === 'Custom' ? (customStops || []) : (PALETTE_STOPS[name] || []);
+    if (!stops.length) {
+        flashCopyButton(btn, 'No stops', 1400);
+        return;
     }
+    const text = `/* ${name} palette */\n${stops.join(', ')}`;
+    copyTextToClipboard(text, btn, { okLabel: 'Copied' });
 }
 
 function renderPaletteSwatches() {
@@ -4790,17 +4641,7 @@ function copyShareLink(btn) {
     const hash = encodeThemeHash(captureThemeState());
     try { history.replaceState(null, '', hash); } catch (e) {}
     const url = location.href.split('#')[0] + hash;
-    const done = () => {
-        if (!btn) return;
-        const prev = btn.textContent;
-        btn.textContent = 'Copied!';
-        setTimeout(() => { btn.textContent = prev; }, 1400);
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(done).catch(() => {});
-    } else {
-        done();
-    }
+    copyTextToClipboard(url, btn, { okLabel: 'Copied' });
 }
 function loadThemeFromHash() {
     const parsed = decodeThemeHash(location.hash);
@@ -5261,17 +5102,82 @@ function rmkCellBudget() {
         : `. Fits, with ${RMK_CELL_LIMIT - total} cells spare.`);
 }
 
+const EXPORT_PREFS_KEY = 'rgbstudio.exportPrefs.v1';
+let exportPrefsLoaded = false;
+function loadExportPrefs() {
+    let p = {};
+    try { p = JSON.parse(localStorage.getItem(EXPORT_PREFS_KEY) || '{}') || {}; } catch (e) { p = {}; }
+    const hw = document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '';
+    const tEl = document.getElementById('rmk-t');
+    const rEl = document.getElementById('rmk-t-range');
+    const fmtEl = document.getElementById('rmk-fmt');
+    const colEl = document.getElementById('rmk-colours');
+    const otherEl = document.getElementById('rmk-colours-other');
+    const skipEl = document.getElementById('rmk-skip');
+    const hwOutEl = document.getElementById('rmk-hw-output');
+    const spEl = document.getElementById('rmk-speed');
+    const ovEl = document.getElementById('rmk-overlay');
+    const palEl = document.getElementById('rmk-palette');
+    const layerEl = document.getElementById('rmk-layer');
+    if (tEl && typeof p.t === 'number' && Number.isFinite(p.t) && p.t >= 0) {
+        tEl.value = String(p.t);
+        if (rEl) {
+            if (p.t > parseFloat(rEl.max)) rEl.max = String(Math.ceil(p.t));
+            rEl.value = String(p.t);
+        }
+    }
+    if (fmtEl && (p.fmt === 'tables' || p.fmt === 'inline')) fmtEl.value = p.fmt;
+    if (colEl && typeof p.colours === 'number' && Number.isFinite(p.colours)) colEl.value = String(clamp(Math.round(p.colours), 1, RMK_LIGHT_LIMIT));
+    if (otherEl && typeof p.coloursOther === 'number' && Number.isFinite(p.coloursOther)) otherEl.value = String(clamp(Math.round(p.coloursOther), 0, RMK_LIGHT_LIMIT));
+    if (skipEl && typeof p.skip === 'boolean') skipEl.checked = p.skip;
+    if (hwOutEl && typeof p.hwOutput === 'boolean') hwOutEl.checked = p.hwOutput;
+    if (spEl && typeof p.speed === 'number' && Number.isFinite(p.speed)) spEl.value = String(clamp(Math.round(p.speed), 0, 255));
+    if (ovEl && !ovEl.options.length && typeof RMK_EFFECTS !== 'undefined') {
+        ovEl.innerHTML = '<option value="none">None</option><option value="auto-rx">Auto (Reactive)</option>' + RMK_EFFECTS.map(e => `<option>${e}</option>`).join('');
+    }
+    if (ovEl && typeof p.overlay === 'string' && Array.from(ovEl.options).some(o => o.value === p.overlay)) ovEl.value = p.overlay;
+    if (palEl && !palEl.options.length && typeof RMK_PALETTES !== 'undefined') {
+        palEl.innerHTML = RMK_PALETTES.map(n => `<option>${n}</option>`).join('');
+    }
+    if (palEl && typeof p.palette === 'string' && typeof RMK_PALETTES !== 'undefined' && RMK_PALETTES.includes(p.palette)) palEl.value = p.palette;
+    if (hw && RMK_BOARD[hw] && p.layersByHw && typeof p.layersByHw[hw] === 'number') {
+        syncRmkLayerControls(hw);
+        if (layerEl) layerEl.value = String(clamp(Math.round(p.layersByHw[hw]), 0, RMK_BOARD[hw].layers - 1));
+    }
+    exportPrefsLoaded = true;
+}
+function saveExportPrefs() {
+    if (!exportPrefsLoaded) return;
+    let prev = {};
+    try { prev = JSON.parse(localStorage.getItem(EXPORT_PREFS_KEY) || '{}') || {}; } catch (e) { prev = {}; }
+    const hw = document.getElementById('hwSelect') ? document.getElementById('hwSelect').value : '';
+    const layerEl = document.getElementById('rmk-layer');
+    const layersByHw = { ...(prev.layersByHw || {}) };
+    if (hw && RMK_BOARD[hw] && layerEl) {
+        layersByHw[hw] = clamp(parseInt(layerEl.value, 10) || 0, 0, RMK_BOARD[hw].layers - 1);
+    }
+    const next = {
+        layersByHw,
+        t: Math.max(0, parseFloat(document.getElementById('rmk-t') ? document.getElementById('rmk-t').value : 0) || 0),
+        fmt: document.getElementById('rmk-fmt') ? document.getElementById('rmk-fmt').value : 'tables',
+        colours: clamp(parseInt(document.getElementById('rmk-colours') ? document.getElementById('rmk-colours').value : RMK_LIGHT_LIMIT, 10) || RMK_LIGHT_LIMIT, 1, RMK_LIGHT_LIMIT),
+        coloursOther: clamp(parseInt(document.getElementById('rmk-colours-other') ? document.getElementById('rmk-colours-other').value : 0, 10) || 0, 0, RMK_LIGHT_LIMIT),
+        skip: document.getElementById('rmk-skip') ? !!document.getElementById('rmk-skip').checked : true,
+        hwOutput: document.getElementById('rmk-hw-output') ? !!document.getElementById('rmk-hw-output').checked : false,
+        overlay: document.getElementById('rmk-overlay') ? document.getElementById('rmk-overlay').value : 'none',
+        speed: clamp(parseInt(document.getElementById('rmk-speed') ? document.getElementById('rmk-speed').value : 32, 10) || 0, 0, 255),
+        palette: document.getElementById('rmk-palette') ? document.getElementById('rmk-palette').value : 'Polarized'
+    };
+    try { localStorage.setItem(EXPORT_PREFS_KEY, JSON.stringify(next)); } catch (e) {}
+}
+
 function rmkGenerate() {
     if (typeof fitCheck !== 'undefined' && fitCheck.hw !== document.getElementById('hwSelect').value) { fitCheck.hw = document.getElementById('hwSelect').value; if (typeof kbFitInvalidate === 'function') kbFitInvalidate(); }
     const whichEl = document.getElementById('rmkCodeWhich');
     if (whichEl) whichEl.value = rmkWhich;
     updateLayerClarityUI();
-    const subEl = document.getElementById('rmkCodeSub');
-    if (subEl) subEl.textContent = rmkWhich === 'reactive' ? 'Reactive effect · Studio only for now' : rmkWhich === 'both' ? 'Ambient + Reactive · only Ambient works in GLIDE4RMK' : 'Ambient effect · works for any board';
     const fitEl = document.getElementById('fitCheck');
     if (fitEl) fitEl.style.display = rmkWhich === 'reactive' ? 'none' : '';
-    const copyBtn = document.getElementById('rmkCopyCodeBtn');
-    if (copyBtn && !/Copied|Failed/.test(copyBtn.innerText)) copyBtn.innerText = rmkWhich === 'reactive' ? '📋 Copy Reactive Code' : rmkWhich === 'both' ? '📋 Copy Both' : '📋 Copy Ambient Code';
     const noteEl = document.getElementById('rmkCodeNote');
     if (noteEl) {
         const ambOn = !!(channels.ambient && channels.ambient.enabled);
@@ -5510,7 +5416,13 @@ function rmkGenerate() {
             fxOut += `# Optional: firmware defaults used for [lighting.effects.params.${fx}] (custom code controls are not mapped).\n`;
         }
     }
+    const customPalNote = document.getElementById('fxCustomPalNote');
+    if (customPalNote) {
+        const usingCustomPal = typeof paletteState !== 'undefined' && paletteState.active === 'Custom';
+        customPalNote.hidden = !usingCustomPal;
+    }
     rmkSetOut('rmkFxCode', 'rmkFxHighlight', fxOut);
+    saveExportPrefs();
     if (typeof updateExportCanvasChip === 'function') updateExportCanvasChip();
     if (typeof syncIdeCodePane === 'function') syncIdeCodePane();
 }
