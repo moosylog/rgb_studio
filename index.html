@@ -1325,7 +1325,7 @@ function syncEditor(channelName) {
     const ch = channels[channelName];
     let text = ch.editorEl.value;
     if (text[text.length - 1] === "\n") text += " ";
-    text = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    text = escapeHtmlText(text);
     const codeEl = document.getElementById(ch.highlightId);
     codeEl.innerHTML = text;
     if (window.Prism) Prism.highlightElement(codeEl);
@@ -1339,7 +1339,12 @@ function syncScroll(channelName) {
 }
 
 function escapeHtmlText(str) {
-    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 function highlightTomlHtml(raw) {
     return String(raw).split('\n').map((line) => {
@@ -1363,7 +1368,7 @@ function highlightTomlHtml(raw) {
                 else if (rhsAll[i] === '#' && !inStr) { rhs = rhsAll.slice(0, i); comment = rhsAll.slice(i); break; }
             }
             const safeRhs = escapeHtmlText(rhs)
-                .replace(/(&quot;|")([^"]*?)(&quot;|")/g, '<span class="toml-string">$1$2$3</span>')
+                .replace(/&quot;((?:(?!&quot;).)*?)&quot;/g, '<span class="toml-string">&quot;$1&quot;</span>')
                 .replace(/\b(\d+(?:\.\d+)?)\b(?![^<]*<\/span>)/g, '<span class="toml-num">$1</span>');
             return `<span class="toml-key">${escapeHtmlText(lhs)}</span>=${safeRhs}${comment ? `<span class="toml-comment">${escapeHtmlText(comment)}</span>` : ''}`;
         }
@@ -1387,11 +1392,6 @@ function syncSimpleEditor(textareaId, codeId) {
         const activeId = getActiveExportTextId();
         if (activeId === textareaId) syncIdeCodePane();
     }
-}
-
-function syncSimpleScroll(textareaId, preId) {
-    document.getElementById(preId).scrollTop = document.getElementById(textareaId).scrollTop;
-    document.getElementById(preId).scrollLeft = document.getElementById(textareaId).scrollLeft;
 }
 
 function flashCopyButton(btn, label, ms = 1600) {
@@ -1549,12 +1549,6 @@ function over(top, bot) {
     if (oa <= 0.001) return [0, 0, 0, 0];
     const k = ba * (1 - a);
     return [(top[0] * a + bot[0] * k) / oa, (top[1] * a + bot[1] * k) / oa, (top[2] * a + bot[2] * k) / oa, oa];
-}
-
-// String-in / string-out version, kept for compatibility.
-function blendColors(topStr, bottomStr) {
-    const c = over(parseCSSColor(topStr), bottomStr ? parseCSSColor(bottomStr) : [0, 0, 0, 1]);
-    return `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${c[3]})`;
 }
 
 function liveUpdateFromCode(channelName) {
@@ -1938,7 +1932,6 @@ function initDismissibleNotes() {
     });
 }
 initDismissibleNotes();
-function copyPromptLegacy(btn) { copyPrompt('promptTextAmbient', btn); }
 function setZoom(amt) { zoomFactor = Math.max(0.2, Math.min(3.0, zoomFactor + amt)); document.getElementById("zoomDisplay").innerText = Math.round(zoomFactor * 100) + "%"; }
 function resetZoom() { zoomFactor = 1.0; document.getElementById("zoomDisplay").innerText = "100%"; }
 function toggleLabels() { showLabels = document.getElementById('showLabelsToggle').checked; }
@@ -2761,15 +2754,6 @@ function getActiveExportKey() {
     return currentExport === 'rmk' ? currentRmkOut : currentExport;
 }
 
-function getExportTextEl(fmt) {
-    if (fmt === 'code') return document.getElementById('rmkCodeCode');
-    if (fmt === 'zmk') return document.getElementById('zmkCodeCode');
-    if (fmt === 'moergo') return document.getElementById('moergoCodeCode');
-    if (fmt === 'scene') return document.getElementById('rmkSceneCode');
-    if (fmt === 'fx') return document.getElementById('rmkFxCode');
-    return null;
-}
-
 function getExportSceneColors(hw) {
     const tEl = document.getElementById('rmk-t');
     const cEl = document.getElementById('rmk-colours');
@@ -3300,10 +3284,6 @@ function setFrameFormat(fmt) {
     try { localStorage.setItem('rgbstudio.frameFmt', fmt); } catch (e) {}
     syncFrameFmtUI();
     bakeAnimation(true);
-}
-function downloadBakedFrames() {
-    const meta = FRAME_FMT_META[currentFrameFmt] || FRAME_FMT_META.c;
-    downloadCode('moergoCodeCode', meta.file);
 }
 function updateRmkGroupHint() {
     const hint = document.getElementById('rmkGroupHint');
@@ -3904,11 +3884,6 @@ function rmkFewerColours(colours, limit) {
     return { colours: rounded.map(nearest), step: 512 };
 }
 
-function fitCheckVisible() {
-    const on = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('active'); };
-    return on('content-export') && on('content-rmk') && on('rmkout-code');
-}
-
 /** Lit keys that change colour (not just brightness) over the loop, from frames[f][k] = [r, g, b]:
  *  a key shifts when the hues it shows while bright spread over about 90 degrees or more. */
 function fitColourShifts(frames) {
@@ -4028,25 +4003,11 @@ function renderReadinessCard() {
     updateQuickFxBadge();
 }
 
-function openPaletteFxTab() {
-    switchTab('export');
-    pickExportFormat('fx');
-}
-
 function quickCapSceneExport() {
     const capEl = document.getElementById('rmk-colours');
     if (capEl) capEl.value = 64;
     switchTab('export');
     pickExportFormat('scene');
-}
-
-function setSceneCap(n) {
-    const capEl = document.getElementById('rmk-colours');
-    if (capEl) capEl.value = n;
-    document.querySelectorAll('.cap-chip').forEach((btn) => {
-        btn.classList.toggle('active', parseInt(btn.textContent, 10) === n);
-    });
-    rmkGenerate();
 }
 
 function updateQuickFxBadge() {
@@ -4194,8 +4155,6 @@ function fitCheckCompute() {
     fitRes.hints = hints;
     fitRender();
 }
-
-function escapeHtmlText(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 // The explanation under the check opens and closes; the choice is remembered.
 let fitExplainOpen = false;
@@ -4345,7 +4304,6 @@ function rgbHueNorm(r, g, b) {
 /** Detect whether a frame is multi-hue (e.g. Rainbow -> map by hue) or single-hue (e.g. Ocean/Heartbeat -> map by brightness). */
 function detectPaletteFrameMode(rgbaList) {
     let refHue = -1;
-    let count = 0;
     for (let i = 0; i < rgbaList.length; i++) {
         const c = rgbaList[i];
         if (!c) continue;
@@ -4357,15 +4315,13 @@ function detectPaletteFrameMode(rgbaList) {
         const h = rgbHueNorm(r, g, b);
         if (refHue < 0) {
             refHue = h;
-            count = 1;
         } else {
             let diff = Math.abs(h - refHue);
             if (diff > 0.5) diff = 1 - diff;
             if (diff > 0.11) return 'hue'; // > ~40° hue spread across the board
-            count++;
         }
     }
-    return count > 0 ? 'value' : 'value';
+    return 'value';
 }
 
 function smooth01(edge0, edge1, x) {

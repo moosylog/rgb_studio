@@ -693,6 +693,35 @@ check("AI prompt guides are self-contained, accurate, and contain valid JSON CON
   assert.ok(rx.includes("Studio only") && rx.includes("releaseAge !== null"), "Reactive prompt must state Studio-only and releaseAge null guard");
 });
 
+check("index.html has no duplicate or unused top-level functions, and escapes/highlights safely", () => {
+  const scripts = [...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join("\n");
+  const bodyStart = html.indexOf("<body");
+  const firstScript = html.indexOf("<script", bodyStart);
+  const bodyHtml = html.slice(bodyStart, firstScript);
+
+  const fnNames = [...scripts.matchAll(/^function\s+([a-zA-Z0-9_]+)\s*\(/gm)].map((m) => m[1]);
+  const duplicates = fnNames.filter((n, i) => fnNames.indexOf(n) !== i);
+  assert.deepEqual(duplicates, [], `Duplicate top-level functions found: ${duplicates.join(", ")}`);
+
+  const unused = fnNames.filter((name) => {
+    const re = new RegExp(`\\b${name}\\b`, "g");
+    return ((scripts.match(re) || []).length + (bodyHtml.match(re) || []).length) <= 1;
+  });
+  assert.deepEqual(unused, [], `Unused top-level functions found: ${unused.join(", ")}`);
+
+  const escBlock = html.match(/function escapeHtmlText\([\s\S]*?\n\}/);
+  const hlBlock = html.match(/function highlightTomlHtml\([\s\S]*?\n\}/);
+  assert.ok(escBlock && hlBlock, "Could not locate escapeHtmlText or highlightTomlHtml");
+  const { escapeHtmlText, highlightTomlHtml } = vm.runInNewContext(
+    `${escBlock[0]}\n${hlBlock[0]}\n;({ escapeHtmlText, highlightTomlHtml });`
+  );
+  assert.equal(escapeHtmlText(`<a href="x" title='y'>&</a>`), "&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;");
+  const inlineOut = highlightTomlHtml('  { layer = 0, led = 1, color = "#ff0000", effect = "solid" }, # note');
+  const stringSpans = inlineOut.match(/<span class="toml-string">/g) || [];
+  assert.equal(stringSpans.length, 2, `Expected 2 separate string spans on inline TOML line, got ${stringSpans.length}: ${inlineOut}`);
+  assert.ok(inlineOut.includes('<span class="toml-comment"># note</span>'));
+});
+
 check("server.js blocks direct static access to server/config files", () => {
   for (const blocked of ['"server.js"', '"package.json"', '"metadata.json"']) {
     assert.ok(serverSrc.includes(blocked), `server.js should block ${blocked}`);
