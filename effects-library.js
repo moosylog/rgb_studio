@@ -130,6 +130,173 @@ const spin = (angle + Math.PI) / (Math.PI * 2.0) + dist * params.swirl - t * par
 const arm = 0.5 + 0.5 * Math.sin(spin * Math.PI * 4.0);
 const hue = fmod(params.hueOffset + spin * 180.0 + 360.0, 360.0);
 const light = Math.min(60.0, Math.max(0.0, arm * arm * (1.0 - dist * 0.35) * 58.0));
+return \`hsl(\${hue}, 100%, \${light}%)\`;`,
+
+    // SPLIT / GEOMETRIC / MUSICAL (firmware-friendly additions)
+    splitBridgePulse: `// LABEL: 🌉 Split Bridge Pulse
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.3, "max": 3.0, "value": 1.1, "step": 0.1},
+ "tail": {"type": "slider", "min": 0.08, "max": 0.45, "value": 0.22, "step": 0.02},
+ "hueA": {"type": "slider", "min": 0, "max": 360, "value": 185, "step": 5},
+ "hueB": {"type": "slider", "min": 0, "max": 360, "value": 325, "step": 5}}
+CONFIG*/
+const cycle = fmod(t * params.speed, 2.0);
+const goingRight = cycle < 1.0;
+const head = goingRight ? cycle : 2.0 - cycle;
+const dir = goingRight ? 1.0 : -1.0;
+const behind = (head - nx) * dir;
+const arcY = 0.5 + 0.28 * Math.sin(nx * Math.PI * 2.0) * dir;
+const dy = Math.abs(ny - arcY);
+if (behind < -0.04 || behind > params.tail || dy > 0.38) return 'transparent';
+const along = behind < 0.0 ? 1.0 + behind / 0.04 : 1.0 - behind / params.tail;
+const band = Math.max(0.0, 1.0 - dy / 0.38);
+const intensity = along * along * band;
+if (intensity < 0.04) return 'transparent';
+const gapBoost = Math.exp(-Math.pow((nx - 0.5) / 0.14, 2.0)) * 0.35;
+const hue = goingRight ? params.hueA : params.hueB;
+const light = Math.min(82.0, 22.0 + intensity * 48.0 + gapBoost * intensity * 40.0);
+return \`hsl(\${hue}, 100%, \${light}%)\`;`,
+
+    plasmaLava: `// LABEL: 🫧 Plasma Lava
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.2, "max": 3.0, "value": 0.9, "step": 0.1},
+ "scale": {"type": "slider", "min": 1.0, "max": 5.0, "value": 2.6, "step": 0.1},
+ "hueA": {"type": "slider", "min": 0, "max": 360, "value": 180, "step": 5},
+ "hueB": {"type": "slider", "min": 0, "max": 360, "value": 300, "step": 5}}
+CONFIG*/
+const s = params.scale;
+const u = t * params.speed;
+const v = Math.sin(nx * s * 2.2 + u) + Math.sin(ny * s * 2.7 - u * 0.7) + Math.sin((nx * 1.6 + ny * 1.9) * s + u * 0.5) + Math.sin((nx * 2.1 - ny * 1.4) * s - u * 0.9);
+const m = 0.5 + 0.125 * v;
+const ridge = Math.abs(m - 0.5) * 2.0;
+if (ridge < 0.18) return 'transparent';
+const dh = fmod(params.hueB - params.hueA + 540.0, 360.0) - 180.0;
+const hue = fmod(params.hueA + dh * m + 360.0, 360.0);
+const light = Math.min(62.0, 22.0 + ridge * 34.0);
+return \`hsl(\${hue}, 100%, \${light}%)\`;`,
+
+    pianoDomino: `// LABEL: 🎹 Piano Domino
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.5, "max": 4.0, "value": 1.6, "step": 0.1},
+ "notes": {"type": "slider", "min": 1, "max": 4, "value": 2, "step": 1},
+ "hue": {"type": "slider", "min": 0, "max": 360, "value": 145, "step": 5},
+ "spread": {"type": "slider", "min": 0, "max": 180, "value": 90, "step": 5}}
+CONFIG*/
+const cx = Math.floor(nx * 14.0);
+const cy = Math.floor(ny * 5.0);
+const beat = t * params.speed;
+const step = Math.floor(beat);
+const frac = beat - step;
+let best = 0.0;
+let bestHue = params.hue;
+for (let j = 0.0; j < 2.0; j += 1.0) {
+  const st = fmod(step - j + 64.0, 64.0);
+  const decay = Math.max(0.0, 1.0 - (j * 0.5 + frac * 0.55));
+  for (let k = 0.0; k < 4.0; k += 1.0) {
+    if (k >= params.notes) break;
+    const tx = Math.floor(fmod(Math.abs(Math.sin((st + k * 7.3) * 12.9898) * 43758.5453), 14.0));
+    const ty = Math.floor(fmod(Math.abs(Math.sin((st + k * 19.1) * 78.233) * 24634.6345), 5.0));
+    if (cx == tx && cy == ty && decay > best) {
+      best = decay;
+      bestHue = fmod(params.hue + (tx / 14.0) * params.spread, 360.0);
+    }
+  }
+}
+if (best < 0.08) return 'transparent';
+return \`hsl(\${bestHue}, 100%, \${Math.min(68.0, 22.0 + best * 40.0)}%)\`;`,
+
+    diamondMosaic: `// LABEL: 💎 Diamond Mosaic
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.2, "max": 3.0, "value": 0.8, "step": 0.1},
+ "tiles": {"type": "slider", "min": 2, "max": 8, "value": 4, "step": 0.5},
+ "hueA": {"type": "slider", "min": 0, "max": 360, "value": 38, "step": 5},
+ "hueB": {"type": "slider", "min": 0, "max": 360, "value": 205, "step": 5}}
+CONFIG*/
+const u = nx * params.tiles + ny * params.tiles * 0.65;
+const v = nx * params.tiles - ny * params.tiles * 0.65;
+const iu = Math.floor(u);
+const iv = Math.floor(v);
+const d = Math.abs(u - iu - 0.5) + Math.abs(v - iv - 0.5);
+const parity = Math.abs(fmod(iu + iv, 2.0));
+const wave = 0.5 + 0.5 * Math.sin(t * params.speed * Math.PI * 2.0 + parity * Math.PI + (iu - iv) * 0.65);
+if (d > 0.42 + wave * 0.22) return 'transparent';
+const hue = parity < 0.5 ? params.hueA : params.hueB;
+const light = Math.min(72.0, 22.0 + (1.0 - d) * 30.0 + wave * 18.0);
+return \`hsl(\${hue}, 100%, \${light}%)\`;`,
+
+    perimeterChase: `// LABEL: 🏁 Perimeter Chase
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.2, "max": 3.0, "value": 0.9, "step": 0.1},
+ "tail": {"type": "slider", "min": 0.1, "max": 0.6, "value": 0.3, "step": 0.02},
+ "hue": {"type": "slider", "min": 0, "max": 360, "value": 160, "step": 5},
+ "mirror": {"type": "select", "options": {"Opposite": 1.0, "Synced": 2.0}, "value": 1.0}}
+CONFIG*/
+const isRight = nx >= 0.5 ? 1.0 : 0.0;
+const hx = isRight > 0.5 ? (nx - 0.5) * 2.0 : nx * 2.0;
+const cx = hx - 0.5;
+const cy = ny - 0.5;
+const edge = Math.max(Math.abs(cx), Math.abs(cy));
+if (edge < 0.29) return 'transparent';
+const ang = (Math.atan2(cy, cx) + Math.PI) / (Math.PI * 2.0);
+const opposite = isRight > 0.5 && params.mirror < 1.5;
+const p = fmod(t * params.speed * 0.45, 1.0);
+const phase = opposite ? 1.0 - p : p;
+const behind = opposite ? fmod(ang - phase + 2.0, 1.0) : fmod(phase - ang + 2.0, 1.0);
+if (behind > params.tail) return 'transparent';
+const fade = 1.0 - behind / params.tail;
+const rim = Math.min(1.0, (edge - 0.29) / 0.16);
+const light = Math.min(78.0, 22.0 + fade * fade * (34.0 + rim * 20.0));
+const hue = fmod(params.hue + (opposite ? 140.0 : 0.0) + behind * 50.0, 360.0);
+return \`hsl(\${hue}, 100%, \${light}%)\`;`,
+
+    // PALETTEFX-INSPIRED MATH SERIES (inspired by Pascal Getreuer's PaletteFx style: compact scalar fields mapped across smooth HSV palettes)
+    chladniNodes: `// LABEL: 🎼 Chladni Plate
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.1, "max": 2.0, "value": 0.45, "step": 0.05},
+ "mode": {"type": "slider", "min": 2, "max": 5, "value": 3, "step": 1},
+ "width": {"type": "slider", "min": 0.12, "max": 0.65, "value": 0.32, "step": 0.02},
+ "hueA": {"type": "slider", "min": 0, "max": 360, "value": 42, "step": 5},
+ "hueB": {"type": "slider", "min": 0, "max": 360, "value": 195, "step": 5}}
+CONFIG*/
+const x = nx * Math.PI;
+const y = ny * Math.PI;
+const m = params.mode;
+const n = m + 1.0;
+const w = 0.5 + 0.5 * Math.sin(t * params.speed * Math.PI * 2.0);
+const f1 = Math.cos(m * x) * Math.cos(n * y) - Math.cos(n * x) * Math.cos(m * y);
+const f2 = Math.cos((m - 1.0) * x) * Math.cos((n + 1.0) * y) - Math.cos((n + 1.0) * x) * Math.cos((m - 1.0) * y);
+const field = f1 * (1.0 - w) + f2 * w;
+const dist = Math.abs(field);
+if (dist > params.width) return 'transparent';
+const glow = 1.0 - dist / params.width;
+const dh = fmod(params.hueB - params.hueA + 540.0, 360.0) - 180.0;
+const hue = fmod(params.hueA + dh * w + 360.0, 360.0);
+const light = Math.min(76.0, 24.0 + glow * glow * 48.0);
+return \`hsl(\${hue}, 100%, \${light}%)\`;`,
+
+    moireInterference: `// LABEL: 🧲 Moiré Interference
+/*CONFIG
+{"speed": {"type": "slider", "min": 0.1, "max": 2.5, "value": 0.7, "step": 0.05},
+ "freq": {"type": "slider", "min": 6, "max": 16, "value": 10, "step": 0.5},
+ "hueA": {"type": "slider", "min": 0, "max": 360, "value": 280, "step": 5},
+ "hueB": {"type": "slider", "min": 0, "max": 360, "value": 165, "step": 5}}
+CONFIG*/
+const ph = t * params.speed;
+const ax = 0.28 + 0.12 * Math.cos(ph * 0.9);
+const ay = 0.5 + 0.22 * Math.sin(ph * 1.1);
+const bx = 0.72 + 0.12 * Math.cos(ph * 0.7 + Math.PI);
+const by = 0.5 + 0.22 * Math.sin(ph * 1.3 + Math.PI * 0.5);
+const d1 = Math.sqrt(Math.pow(nx - ax, 2.0) + Math.pow((ny - ay) * 0.55, 2.0));
+const d2 = Math.sqrt(Math.pow(nx - bx, 2.0) + Math.pow((ny - by) * 0.55, 2.0));
+const w1 = Math.cos(d1 * params.freq * 2.0 - ph * 2.2);
+const w2 = Math.cos(d2 * params.freq * 2.0 - ph * 2.2);
+const amp = 0.5 + 0.25 * (w1 + w2);
+if (amp < 0.44) return 'transparent';
+const crest = (amp - 0.44) / 0.56;
+const balance = Math.max(0.0, Math.min(1.0, 0.5 + 0.5 * (w1 - w2)));
+const dh = fmod(params.hueB - params.hueA + 540.0, 360.0) - 180.0;
+const hue = fmod(params.hueA + dh * balance + 360.0, 360.0);
+const light = Math.min(72.0, 24.0 + crest * crest * 44.0);
 return \`hsl(\${hue}, 100%, \${light}%)\`;`
 };
 

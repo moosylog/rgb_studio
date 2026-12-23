@@ -722,6 +722,46 @@ check("index.html has no duplicate or unused top-level functions, and escapes/hi
   assert.ok(inlineOut.includes('<span class="toml-comment"># note</span>'));
 });
 
+check("new firmware-friendly Ambient presets compile, validate, and animate on Go60 and Glove80", () => {
+  const newKeys = ["splitBridgePulse", "plasmaLava", "pianoDomino", "diamondMosaic", "perimeterChase", "chladniNodes", "moireInterference"];
+  for (const key of newKeys) {
+    assert.ok(key in AMBIENT_PRESETS, `Missing new preset ${key}`);
+    const parsed = GlideProgram.parseStudioEffect(AMBIENT_PRESETS[key]);
+    assert.ok(!("error" in parsed), `${key} parse failed: ${parsed.error}`);
+    const params = GlideProgram.defaultParams(parsed);
+    const compiled = GlideProgram.compileStudioProgram(parsed, params, { loopMs: 4000 });
+    assert.ok(!("error" in compiled), `${key} compile failed: ${compiled.error}`);
+    assert.ok(compiled.bytes.length <= 1024, `${key} bytecode too large: ${compiled.bytes.length}`);
+    const validated = GlideProgram.validateStudioProgram(compiled.bytes);
+    assert.ok(!("error" in validated), `${key} validation failed: ${validated.error}`);
+
+    // Verify bytecode VM executes and lights real keys across t samples on both Go60 & Glove80
+    for (const [hw, ceiling] of [["go60", 102], ["glove80", 204]]) {
+      const layout = GEO[hw];
+      const tbl = RMK_LEDS[hw];
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < tbl.length; i++) {
+        minX = Math.min(minX, layout[i].x); maxX = Math.max(maxX, layout[i].x);
+        minY = Math.min(minY, layout[i].y); maxY = Math.max(maxY, layout[i].y);
+      }
+      let litAny = 0;
+      let darkAny = 0;
+      for (const sampleT of [0.25, 0.75, 1.35, 2.1]) {
+        for (let i = 0; i < tbl.length; i++) {
+          const nx = (layout[i].x - minX) / (maxX - minX);
+          const ny = (layout[i].y - minY) / (maxY - minY);
+          const out = GlideProgram.executeProgram(validated, nx, ny, sampleT);
+          const c = GlideProgram.programColor(out);
+          if (visibleAt([c.r, c.g, c.b], ceiling)) litAny++;
+          else darkAny++;
+        }
+      }
+      assert.ok(litAny > 0, `${key} produced no visible LEDs on ${hw}`);
+      assert.ok(darkAny > 0, `${key} should leave some LEDs unlit for contrast on ${hw}`);
+    }
+  }
+});
+
 check("server.js blocks direct static access to server/config files", () => {
   for (const blocked of ['"server.js"', '"package.json"', '"metadata.json"']) {
     assert.ok(serverSrc.includes(blocked), `server.js should block ${blocked}`);
